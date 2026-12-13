@@ -43,6 +43,7 @@ const TRANSFER: PayTransfer = {
 const PROJECTION: ProjectionExport = {
   generatedOn: "2026-07-30",
   scenario: {
+      retirementInputsConfirmed: true,
     branchLabel: "Marine Corps",
     track: "enlisted",
     grade: "E-5",
@@ -89,6 +90,12 @@ const PROJECTION: ProjectionExport = {
 };
 
 describe("paySummaryFromTransfer", () => {
+  it("preserves OHA and the overseas location in combined reports", () => {
+    const summary = paySummaryFromTransfer({ ...TRANSFER, meta: { ...TRANSFER.meta, location: "Okinawa, Japan", housingAllowanceLabel: "OHA" } }, "2026-12-06");
+    expect(summary.location).toBe("Okinawa, Japan");
+    expect(summary.lines.find(line => line.label.startsWith("OHA"))?.monthly).toBe(2500);
+    expect(generateBundleCsv({ pay: summary })).toContain("Tax-free allowances (OHA + BAS)");
+  });
   it("rebuilds the Pay Calculator's summary from a stored transfer", () => {
     const s = paySummaryFromTransfer(TRANSFER, "2026-07-30");
     expect(s.grade).toBe("E-5");

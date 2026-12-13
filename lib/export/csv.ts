@@ -1,3 +1,4 @@
+import { csvCell } from "./csv-cell";
 // lib/export/csv.ts
 // Minimalist CSV: a SUMMARY block up top (headline numbers with plain-English
 // notes), then the context block and the flat Monthly/Annual pay table.
@@ -7,21 +8,7 @@ import { PaySummary, formatPlain } from "./summary";
 import { payOverview } from "./overview";
 import { glossaryFor } from "./glossary";
 
-function csvCell(value: string | number): string {
-  let s = String(value);
-  // Neutralize spreadsheet formula injection: a cell beginning with = + - @
-  // (or a tab/CR) can execute as a formula when opened in Excel/Sheets. Prefix
-  // such cells with an apostrophe, but leave plain numbers (incl. negatives)
-  // untouched so numeric columns still parse.
-  if (/^[=+\-@\t\r]/.test(s) && !/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(s)) {
-    s = `'${s}`;
-  }
-  // Quote when the cell contains a comma, quote, or newline (RFC 4180).
-  if (/[",\n]/.test(s)) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
-}
+
 
 function row(cells: Array<string | number>): string {
   return cells.map(csvCell).join(",");

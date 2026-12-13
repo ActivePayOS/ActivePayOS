@@ -70,6 +70,7 @@ const REPORT: ProjectionExport = (() => {
   return {
     generatedOn: "2026-08-17",
     scenario: {
+      retirementInputsConfirmed: true,
       branchLabel: "Army",
       track: "enlisted",
       grade: "E-6",
@@ -323,12 +324,11 @@ describe("Trade space sheet", () => {
     expect(wb.getWorksheet("Trade space")).toBeTruthy();
   });
 
-  it("never breaks the export on a malformed report payload", async () => {
-    for (const bad of [{ nope: 1 }, { scenario: {}, years: "no", totals: {}, promotions: [] }, null]) {
+  it("rejects a malformed report payload instead of silently exporting a different scenario", async () => {
+    for (const bad of [{ nope: 1 }, { scenario: {
+      retirementInputsConfirmed: true,}, years: "no", totals: {}, promotions: [] }, null]) {
       const res = await POST(request({ ...PAYLOAD, projection: bad }));
-      expect(res.status).toBe(200);
-      const wb = await loadWorkbook(res);
-      expect(wb.getWorksheet("Trade space")).toBeTruthy();
+      expect(res.status).toBe(400);
     }
   });
 });

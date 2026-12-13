@@ -1,8 +1,11 @@
 "use client";
 
+import { contributionStatus } from "@/lib/pay/contribution-status";
+
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { loadPayDraft, savePayDraft } from "@/lib/profile/pay-draft";
 import PlanFlow from "@/components/PlanFlow";
 import { mapPayBranch, mapPayGrade, savePaySnapshot } from "@/lib/profile/handoff";
 import { getBahLookup } from "@/lib/pay/bah";
@@ -38,11 +41,6 @@ import {
 } from "@/lib/pay/civilian";
 import { SPECIAL_PAY_PRESETS, SPECIAL_PAY_COLORS, type SpecialPay } from "@/lib/pay/special-pays";
 import { BRANCHES, getBranch, type BranchId } from "@/lib/pay/branches";
-import {
-  stepsForTrack,
-  type BranchId as PromoBranchId,
-  type Track,
-} from "@/data/promotion/timing";
 import InfoDot from "@/components/InfoDot";
 import TspResetCalculator from "@/components/TspResetCalculator";
 import ReportPanel from "@/components/ReportPanel";
@@ -164,16 +162,6 @@ const ADDL_MEDICARE_RATE = 0.009; // extra 0.9% on wages above $200k/yr
 const ADDL_MEDICARE_THRESHOLD_MONTHLY = 200000 / 12;
 
 const STATE_RESIDENCY_OPTIONS = stateTaxContexts.map((item) => item.state);
-
-// lib/pay/branches ids → data/promotion/timing ids.
-const PROMO_BRANCH: Record<BranchId, PromoBranchId> = {
-  army: "army",
-  usmc: "marines",
-  navy: "navy",
-  usaf: "airforce",
-  ussf: "spaceforce",
-  uscg: "coastguard",
-};
 
 const GRADES: PayGrade[] = [
   "O-1", "O-2", "O-3", "O-4", "O-5", "O-6", "O-7", "O-8", "O-9", "O-10",
@@ -450,44 +438,49 @@ export default function PayClient({
   // schedule (reset whenever the compared grade changes).
   const [bYosManual, setBYosManual] = useState<number | null>(null);
 
-  // When the compared grade appears in the branch promotion schedule, project
-  // the YOS the member would actually have when pinning it on (never earlier
-  // than today), then map that to the DFAS pay-table step used for base pay.
-  const compareYosInfo = useMemo(() => {
-    if (isSpecialGrade(bGrade)) return null;
-    const promoBranch: PromoBranchId = branch ? PROMO_BRANCH[branch] : "army";
-    const bTrack: Track = isEnlisted(bGrade) ? "enlisted" : "officer";
-    const sameTrack = isEnlisted(bGrade) === isEnlisted(grade);
-    const steps = stepsForTrack(promoBranch, bTrack);
-    const step = steps.find((s) => s.toGrade === bGrade);
-    if (!step || !sameTrack) return null;
-    const typicalPinOnYos = step.tisMonths / 12;
-    // Promotion schedules run on time since entry/commissioning, but pay YOS
-    // can outrun them (prior enlisted service, academy time, late promotion).
-    // Keep the member's extra years: shift the whole timeline by the gap
-    // between their actual YOS and the typical TIS for their CURRENT grade,
-    // so "when I make it, I'll be at X years TOS" stays true.
-    const currentGradeTisYears =
-      (steps.find((s) => s.toGrade === grade)?.tisMonths ?? 0) / 12;
-    if (typicalPinOnYos <= currentGradeTisYears) return null; // comparing at/below current grade
-    const offsetYears = Math.max(0, yos - currentGradeTisYears);
-    const projectedYos = typicalPinOnYos + offsetYears;
-    const supported = YOS_OPTIONS.map((o) => o.value).filter(
-      (v) => v <= projectedYos && hasBasePayForYos(basepay, year, bGrade, v)
-    );
-    const stepYos = supported.length
-      ? Math.max(...supported)
-      : firstSupportedYos(basepay, year, bGrade, 0);
-    return {
-      typicalPinOnYos,
-      projectedYos,
-      offsetYears,
-      stepYos,
-      competitive: !!step.competitive,
-    };
-  }, [branch, grade, yos, bGrade, basepay, year]);
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  // Hydrate only after mount so server HTML stays stable; do not save defaults
+  // over the previous visit before the saved inputs have been restored.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const draft = loadPayDraft();
+    if (draft) {
+      if (availableYears.includes(draft.year)) setYear(draft.year);
+      if (GRADE_OPTIONS.some(option => option.value === draft.gradeChoice)) setGradeChoice(draft.gradeChoice as PayGrade);
+      if (BRANCHES.some(option => option.id === draft.branch)) setBranch(draft.branch as BranchId);
+      setYos(draft.yos);
+      setZip(draft.zip);
+      setStationMode(draft.stationMode);
+      setOconusLocation(draft.oconusLocation);
+      setOhaRentMonthly(draft.ohaRentMonthly);
+      setOhaUtilitiesMonthly(draft.ohaUtilitiesMonthly);
+      setOconusColaMonthly(draft.oconusColaMonthly);
+      setReceivesBah(draft.receivesBah);
+      setFamilySize(draft.familySize);
+      setBahWithDependents(draft.bahWithDependents);
+      setStateOfLegalResidence(draft.stateOfLegalResidence);
+      setFilingStatus(draft.filingStatus);
+      setTspPct(draft.tspPct);
+      setTspType(draft.tspType);
+      setSgliMonthly(draft.sgliMonthly);
+      setStateTaxPct(draft.stateTaxPct);
+      setSpecialPays(draft.specialPays);
+      stateTaxTouched.current = draft.stateTaxTouched;
+      specialIdRef.current = Date.now();
+    }
+    setDraftLoaded(true);
+  }, [availableYears]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!draftLoaded) return;
+    savePayDraft({
+      year, gradeChoice, branch, yos, zip, stationMode, oconusLocation, ohaRentMonthly, ohaUtilitiesMonthly, oconusColaMonthly, receivesBah, familySize, bahWithDependents, stateOfLegalResidence, filingStatus, tspPct, tspType, sgliMonthly, stateTaxPct, specialPays,
+      stateTaxTouched: stateTaxTouched.current,
+    });
+  }, [draftLoaded, year, gradeChoice, branch, yos, zip, stationMode, oconusLocation, ohaRentMonthly, ohaUtilitiesMonthly, oconusColaMonthly, receivesBah, familySize, bahWithDependents, stateOfLegalResidence, filingStatus, tspPct, tspType, sgliMonthly, stateTaxPct, specialPays]);
 
-  const bYosAuto = compareYosInfo?.stepYos ?? yos;
+  // Compare at the same creditable service unless the user enters another value.
+  const bYosAuto = yos;
   const bYosCandidate = bYosManual ?? bYosAuto;
   const bYos = hasBasePayForYos(basepay, year, bGrade, bYosCandidate)
     ? bYosCandidate
@@ -765,6 +758,7 @@ export default function PayClient({
   // TSP annual elective-deferral limit tracking. `tspPct` is a % of base pay;
   // payroll stops contributions once the yearly cap is hit.
   const tspAnnualUncapped = Math.max(0, basePay) * tspPct * 12;
+  const tspStatus = contributionStatus(tspAnnualUncapped, TSP_ELECTIVE_DEFERRAL_LIMIT_2026);
   const tspPctToMax =
     TSP_ELECTIVE_DEFERRAL_LIMIT_2026 > 0 ? tspAnnualUncapped / TSP_ELECTIVE_DEFERRAL_LIMIT_2026 : 0;
   // Set the % that lands exactly on the annual limit, so the user needn't guess.
@@ -1215,11 +1209,17 @@ export default function PayClient({
               Monthly pay components with a clear taxable vs non-taxable breakdown.
             </p>
             <p className="mt-2 text-xs text-gray-500">
-              2026 base pay, BAS, and BAH data last verified on{" "}
-              {formatPayDataLastVerified()}.
+              2026 BAS and BAH reviewed on{" "}
+              {formatPayDataLastVerified()}. Basic pay independently checked December 13, 2026.
               {stationMode === "oconus" &&
                 " OHA and OCONUS COLA use the current DTMO or LES amounts you enter below."}
             </p>
+            {stationMode === "stateside" && effectiveReceivesBah && bahLookup.temporaryAdjustment && (
+              <p className="mt-2 text-xs text-gray-500">
+                Abilene/Dyess temporary BAH rates apply May 16 through December 31, 2026.{" "}
+                <a href={bahLookup.temporaryAdjustment.source} target="_blank" rel="noreferrer" className="underline">DTMO rate table</a>
+              </p>
+            )}
             <HoverHint className="mt-1" />
           </div>
 
@@ -1261,7 +1261,7 @@ export default function PayClient({
         <section className="rounded-3xl border bg-white p-6 md:p-8 shadow-sm">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <h2 className="text-lg font-semibold">Inputs (Start Here!)</h2>
+              <h2 className="text-lg font-semibold">Your pay details</h2>
               <p className="mt-1 text-sm text-gray-600">
                 Set your year, grade, and time in service.
               </p>
@@ -1626,7 +1626,7 @@ export default function PayClient({
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-gray-500">2026 annual limit</span>
                     <span className="text-gray-500">
-                      {fmtUSD0(Math.min(tspAnnualUncapped, TSP_ELECTIVE_DEFERRAL_LIMIT_2026))} /{" "}
+                      {fmtUSD0(tspAnnualUncapped)} /{" "}
                       {fmtUSD0(TSP_ELECTIVE_DEFERRAL_LIMIT_2026)}
                     </span>
                   </div>
@@ -1636,13 +1636,13 @@ export default function PayClient({
                       style={{
                         width: `${Math.min(100, tspPctToMax * 100)}%`,
                         backgroundColor:
-                          tspPctToMax > 1 ? "#ef4444" : tspPctToMax >= 0.95 ? "#f59e0b" : "#22c55e",
+                          tspStatus === "over" ? "#ef4444" : "#22c55e",
                       }}
                     />
                   </div>
                   {/* The pacing warning below says all of this and the cost, so
                       the blunt over-limit line stands in only when it is gated off. */}
-                  {tspPctToMax > 1 && !showTspPacingWarning && (
+                  {tspStatus === "over" && !showTspPacingWarning && (
                     <p className="mt-1 text-xs text-red-600">
                       Over the annual limit — payroll stops contributions once you hit{" "}
                       {fmtUSD0(TSP_ELECTIVE_DEFERRAL_LIMIT_2026)}.
@@ -2487,32 +2487,7 @@ export default function PayClient({
                   </div>
                 </div>
 
-                {compareYosInfo && bYosManual === null && (
-                  <p className="text-xs text-gray-500">
-                    {bGrade} typically comes{" "}
-                    {compareYosInfo.typicalPinOnYos % 1 === 0
-                      ? compareYosInfo.typicalPinOnYos
-                      : compareYosInfo.typicalPinOnYos.toFixed(1)}{" "}
-                    years into a career
-                    {compareYosInfo.competitive ? " (board- or exam-driven, not guaranteed)" : ""}
-                    {compareYosInfo.offsetYears >= 0.25
-                      ? ` — with your extra ${
-                          compareYosInfo.offsetYears % 1 === 0
-                            ? compareYosInfo.offsetYears
-                            : compareYosInfo.offsetYears.toFixed(1)
-                        } years of service, you'd pin it on around ${
-                          compareYosInfo.projectedYos % 1 === 0
-                            ? compareYosInfo.projectedYos
-                            : compareYosInfo.projectedYos.toFixed(1)
-                        } years TOS, so the comparison uses the "${
-                          YOS_OPTIONS.find((o) => o.value === bYos)?.label ?? bYos
-                        }" pay step.`
-                      : ` — so the comparison uses the "${
-                          YOS_OPTIONS.find((o) => o.value === bYos)?.label ?? bYos
-                        }" pay step you'd hold then, not today's.`}{" "}
-                    Change &quot;Years of service&quot; to use your own timeline.
-                  </p>
-                )}
+                <p className="text-xs text-gray-500">This compares published pay rates at the entered service time. It does not predict a promotion date.</p>
 
                 {/* Horizontal scroll on narrow phones so the four columns never crush. */}
                 <div className="overflow-x-auto rounded-xl border text-sm">

@@ -20,7 +20,6 @@ import {
   basePayFor,
   payRowForGrade,
   priorEnlistedMonthsFrom,
-  qualifiesForEnlistedOfficerRate,
   type BasePayDataset,
 } from "@/lib/pay/basepay-lookup";
 import { IRA_CONTRIBUTION_LIMIT_2026 } from "@/lib/pay/ira";
@@ -29,7 +28,7 @@ import { BRS_AUTOMATIC_PCT, brsEligibilityAtServiceMonth, brsMatchPct } from "@/
 
 /** Numeric rank within a track ("E-5" → 5) for floor/ceiling comparisons. */
 export function gradeNumber(grade: string): number {
-  const n = Number(grade.split("-")[1]);
+  const n = Number.parseInt(grade.split("-")[1], 10);
   return Number.isFinite(n) ? n : 1;
 }
 
@@ -73,8 +72,7 @@ export function gradeAtTis(
   opts?: PromotionClockOptions
 ): string {
   const clock = opts?.promotionMonths ?? tisMonths;
-  const prefix = track === "officer" ? "O" : "E";
-  let grade = `${prefix}-1`;
+  let grade = currentGrade;
   for (const step of stepsForTrack(branch, track, { officerTigMonths: opts?.officerTigMonths })) {
     if (clock >= step.tisMonths) grade = step.toGrade;
   }
@@ -315,6 +313,8 @@ export type CareerYearSnapshot = {
 };
 
 export type CareerProjection = {
+  /** Invalid pay inputs: callers must suppress results and exports. */
+  payDataUnavailable: boolean;
   years: CareerYearSnapshot[];
   final: CareerYearSnapshot;
   atSeparation: CareerYearSnapshot | null;
@@ -434,6 +434,7 @@ export function projectCareerWealth(i: CareerProjectionInput): CareerProjection 
   const years: CareerYearSnapshot[] = [];
   const payTimeline: CareerProjection["payTimeline"] = [];
 
+  let payDataUnavailable = false;
   let lastGrade = i.currentGrade;
   let lastBasePay = 0;
   let yearContributions = 0;
@@ -441,7 +442,7 @@ export function projectCareerWealth(i: CareerProjectionInput): CareerProjection 
 
   for (let m = 0; m < months; m++) {
     const serving = m < separationMonth;
-    const yearIndex = Math.floor(m / 12); // 0-based during the loop
+    const yearIndex = Math.floor(m / 12);
     // Age during this month, for the IRA/401(k) contribution-stop ages.
     const ageNow = i.currentAge + m / 12;
 
@@ -464,9 +465,10 @@ export function projectCareerWealth(i: CareerProjectionInput): CareerProjection 
       // O-1E/O-2E/O-3E row itself when the prior-enlisted threshold is met.
       // Missing table cells (e.g. senior grades at low YOS) fall back to the
       // last known pay.
-      const tablePay = basePayFor(i.basepay, grade, tisMonths / 12, { priorEnlistedMonths });
-      const raiseFactor = Math.pow(1 + Math.max(0, i.annualPayRaise), yearIndex);
-      const basePay = (tablePay ?? (lastBasePay > 0 ? lastBasePay / raiseFactor : 0)) * raiseFactor;
+      const tablePay = basePayFor(i.basepay, grade, tisMonths / 12, { serviceMonths: tisMonths });
+      const raiseFactor = 1; // Future pay tables are unpublished; do not invent a raise.
+      if (tablePay === null) payDataUnavailable = true;
+      const basePay = (tablePay ?? 0) * raiseFactor;
       lastGrade = grade;
       lastBasePay = basePay;
 
@@ -509,14 +511,17 @@ export function projectCareerWealth(i: CareerProjectionInput): CareerProjection 
       payTimeline.push({
         monthIndex: m,
         grade,
-        payGrade: payRowForGrade(grade, priorEnlistedMonths),
+        payGrade: payRowForGrade(grade),
         basePayMonthly: basePay,
         tspMonthly: employee + agency,
       });
     } else {
       lastBasePay = 0;
       const iraContrib = ageNow < iraUntilAge ? iraMonthlyAfter : 0;
-      const k401Contrib = ageNow < k401UntilAge ? k401Monthly + k401MatchMonthly : 0;
+      const k401Employee = ageNow < k401UntilAge
+        ? Math.min(k401Monthly, Math.max(0, TSP_ELECTIVE_DEFERRAL_LIMIT_2026 - tspDeferredThisYear)) : 0;
+      tspDeferredThisYear += k401Employee;
+      const k401Contrib = ageNow < k401UntilAge ? k401Employee + k401MatchMonthly : 0;
       tsp = tsp * (1 + rTsp);
       invest = invest * (1 + rInv) + Math.max(0, i.invMonthlyAfter);
       savings = savings * (1 + rSav) + Math.max(0, i.savMonthlyAfter);
@@ -557,13 +562,14 @@ export function projectCareerWealth(i: CareerProjectionInput): CareerProjection 
     separationMonth > 0 ? years.find((y) => y.yearIndex === sepYearIndex) ?? null : null;
 
   return {
+    payDataUnavailable,
     years,
     final,
     atSeparation,
     promotions,
     separationMonth,
     priorEnlistedMonths,
-    drawsEnlistedOfficerRate: qualifiesForEnlistedOfficerRate(i.currentGrade, priorEnlistedMonths),
+    drawsEnlistedOfficerRate: /^O-[1-3]E$/.test(i.currentGrade),
     totals: {
       contributed,
       growth: final.total - contributed,

@@ -105,28 +105,29 @@ function getRecommendation({
 }
 
 export default function RentVsBuyClient() {
-  const [homePrice, setHomePrice] = useState(500000);
-  const [downPayment, setDownPayment] = useState(50000);
-  const [interestRate, setInterestRate] = useState(6.5);
-  const [loanTermYears, setLoanTermYears] = useState(30);
+  const [entered, setEntered] = useState<Record<string, boolean>>({});
+  const [homePrice, setHomePrice] = useState(0);
+  const [downPayment, setDownPayment] = useState(0);
+  const [interestRate, setInterestRate] = useState(0);
+  const [loanTermYears, setLoanTermYears] = useState(0);
 
-  const [propertyTaxMonthly, setPropertyTaxMonthly] = useState(450);
-  const [homeInsuranceMonthly, setHomeInsuranceMonthly] = useState(125);
+  const [propertyTaxMonthly, setPropertyTaxMonthly] = useState(0);
+  const [homeInsuranceMonthly, setHomeInsuranceMonthly] = useState(0);
   const [hoaMonthly, setHoaMonthly] = useState(0);
-  const [maintenanceMonthly, setMaintenanceMonthly] = useState(300);
+  const [maintenanceMonthly, setMaintenanceMonthly] = useState(0);
 
-  const [closingCostsBuy, setClosingCostsBuy] = useState(12000);
-  const [sellingCostPct, setSellingCostPct] = useState(6.0);
-  const [annualAppreciationPct, setAnnualAppreciationPct] = useState(2.0);
+  const [closingCostsBuy, setClosingCostsBuy] = useState(0);
+  const [sellingCostPct, setSellingCostPct] = useState(0);
+  const [annualAppreciationPct, setAnnualAppreciationPct] = useState(0);
 
-  const [yearsAtStation, setYearsAtStation] = useState(3);
-  const [comparableRent, setComparableRent] = useState(3200);
+  const [yearsAtStation, setYearsAtStation] = useState(0);
+  const [comparableRent, setComparableRent] = useState(0);
 
   const [keepAsRental, setKeepAsRental] = useState(false);
-  const [futureMonthlyRent, setFutureMonthlyRent] = useState(3400);
-  const [vacancyPct, setVacancyPct] = useState(5.0);
-  const [managementPct, setManagementPct] = useState(8.0);
-  const [rentalMaintenanceMonthly, setRentalMaintenanceMonthly] = useState(200);
+  const [futureMonthlyRent, setFutureMonthlyRent] = useState(0);
+  const [vacancyPct, setVacancyPct] = useState(0);
+  const [managementPct, setManagementPct] = useState(0);
+  const [rentalMaintenanceMonthly, setRentalMaintenanceMonthly] = useState(0);
 
   const loanPrincipal = Math.max(homePrice - downPayment, 0);
   const monthsHeld = Math.max(Math.round(yearsAtStation * 12), 0);
@@ -160,10 +161,10 @@ export default function RentVsBuyClient() {
   const grossEquityAtSale =
     estimatedFutureHomeValue - remainingLoanBalance - estimatedSellingCosts;
 
-  const recoveredEquity = Math.max(grossEquityAtSale, 0);
+  const recoveredEquity = grossEquityAtSale; // Negative equity is a closing liability, not zero cost.
 
   const cashOutflowsBuy =
-    monthlyOwnerCost * monthsHeld + closingCostsBuy + downPayment;
+    (monthlyOwnerCost - mortgagePayment) * monthsHeld + mortgagePayment * Math.min(monthsHeld, loanTermYears * 12) + closingCostsBuy + downPayment;
 
   const netBuyCost = cashOutflowsBuy - recoveredEquity;
 
@@ -193,6 +194,8 @@ export default function RentVsBuyClient() {
 
   const difference = netBuyCost - totalRentCost;
 
+  const ready = ["homePrice", "downPayment", "interestRate", "loanTermYears", "propertyTaxMonthly", "homeInsuranceMonthly", "hoaMonthly", "maintenanceMonthly", "closingCostsBuy", "sellingCostPct", "annualAppreciationPct", "yearsAtStation", "comparableRent"].every(key => entered[key]) && (!keepAsRental || ["futureMonthlyRent", "vacancyPct", "managementPct", "rentalMaintenanceMonthly"].every(key => entered[key])) && homePrice > 0 && downPayment >= 0 && downPayment <= homePrice && interestRate >= 0 && loanTermYears > 0 && yearsAtStation > 0 && [homePrice, downPayment, interestRate, loanTermYears, propertyTaxMonthly, homeInsuranceMonthly, hoaMonthly, maintenanceMonthly, closingCostsBuy, sellingCostPct, yearsAtStation, comparableRent, futureMonthlyRent, vacancyPct, managementPct, rentalMaintenanceMonthly].every(value => value >= 0) && annualAppreciationPct > -100 && sellingCostPct <= 100 && vacancyPct <= 100 && managementPct <= 100;
+
   return (
     <main className="mx-auto max-w-6xl space-y-8 p-6 md:p-10">
       <header className="rounded-3xl border bg-white p-6 md:p-8 shadow-sm">
@@ -212,45 +215,46 @@ export default function RentVsBuyClient() {
 
           <div className="mt-6 grid gap-4">
             <div>
-              <label className="block text-sm font-medium">Home Price</label>
-              <input
+              <label htmlFor="home-price" className="block text-sm font-medium">Home Price</label>
+              <input id="home-price"
                 type="number"
-                className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                value={homePrice}
-                onChange={(e) => setHomePrice(Number(e.target.value) || 0)}
+                className="field mt-1 w-full rounded-xl border px-3 py-2"
+                value={entered.homePrice ? homePrice : ""}
+                onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setHomePrice(value); setEntered(previous => ({ ...previous, homePrice: e.target.value !== "" })); }}
               />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium">Down Payment</label>
-                <input
+                <label htmlFor="down-payment" className="block text-sm font-medium">Down Payment</label>
+              <input id="down-payment"
                   type="number"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={downPayment}
-                  onChange={(e) => setDownPayment(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.downPayment ? downPayment : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setDownPayment(value); setEntered(previous => ({ ...previous, downPayment: e.target.value !== "" })); }}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium">Interest Rate (%)</label>
-                <input
+                <label htmlFor="interest-rate" className="block text-sm font-medium">Interest Rate (%)</label>
+              <input id="interest-rate"
                   type="number"
                   step="0.01"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={interestRate}
-                  onChange={(e) => setInterestRate(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.interestRate ? interestRate : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setInterestRate(value); setEntered(previous => ({ ...previous, interestRate: e.target.value !== "" })); }}
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium">Loan Term (Years)</label>
-              <select
-                className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                value={loanTermYears}
-                onChange={(e) => setLoanTermYears(Number(e.target.value))}
+              <label htmlFor="loan-term-years" className="block text-sm font-medium">Loan Term (Years)</label>
+              <select id="loan-term-years"
+                className="field mt-1 w-full rounded-xl border px-3 py-2"
+                value={entered.loanTermYears ? loanTermYears : ""}
+                onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setLoanTermYears(value); setEntered(previous => ({ ...previous, loanTermYears: e.target.value !== "" })); }}
               >
+                <option value="">Select term</option>
                 <option value={15}>15</option>
                 <option value={20}>20</option>
                 <option value={30}>30</option>
@@ -259,100 +263,100 @@ export default function RentVsBuyClient() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium">Property Tax / Month</label>
-                <input
+                <label htmlFor="property-tax-month" className="block text-sm font-medium">Property Tax / Month</label>
+              <input id="property-tax-month"
                   type="number"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={propertyTaxMonthly}
-                  onChange={(e) => setPropertyTaxMonthly(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.propertyTaxMonthly ? propertyTaxMonthly : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setPropertyTaxMonthly(value); setEntered(previous => ({ ...previous, propertyTaxMonthly: e.target.value !== "" })); }}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium">Home Insurance / Month</label>
-                <input
+                <label htmlFor="home-insurance-month" className="block text-sm font-medium">Home Insurance / Month</label>
+              <input id="home-insurance-month"
                   type="number"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={homeInsuranceMonthly}
-                  onChange={(e) => setHomeInsuranceMonthly(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.homeInsuranceMonthly ? homeInsuranceMonthly : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setHomeInsuranceMonthly(value); setEntered(previous => ({ ...previous, homeInsuranceMonthly: e.target.value !== "" })); }}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium">HOA / Month</label>
-                <input
+                <label htmlFor="hoa-month" className="block text-sm font-medium">HOA / Month</label>
+              <input id="hoa-month"
                   type="number"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={hoaMonthly}
-                  onChange={(e) => setHoaMonthly(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.hoaMonthly ? hoaMonthly : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setHoaMonthly(value); setEntered(previous => ({ ...previous, hoaMonthly: e.target.value !== "" })); }}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium">Maintenance Reserve / Month</label>
-                <input
+                <label htmlFor="maintenance-reserve-month" className="block text-sm font-medium">Maintenance Reserve / Month</label>
+              <input id="maintenance-reserve-month"
                   type="number"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={maintenanceMonthly}
-                  onChange={(e) => setMaintenanceMonthly(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.maintenanceMonthly ? maintenanceMonthly : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setMaintenanceMonthly(value); setEntered(previous => ({ ...previous, maintenanceMonthly: e.target.value !== "" })); }}
                 />
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium">Buying Closing Costs</label>
-                <input
+                <label htmlFor="buying-closing-costs" className="block text-sm font-medium">Buying Closing Costs</label>
+              <input id="buying-closing-costs"
                   type="number"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={closingCostsBuy}
-                  onChange={(e) => setClosingCostsBuy(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.closingCostsBuy ? closingCostsBuy : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setClosingCostsBuy(value); setEntered(previous => ({ ...previous, closingCostsBuy: e.target.value !== "" })); }}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium">Selling Cost (%)</label>
-                <input
+                <label htmlFor="selling-cost" className="block text-sm font-medium">Selling Cost (%)</label>
+              <input id="selling-cost"
                   type="number"
                   step="0.1"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={sellingCostPct}
-                  onChange={(e) => setSellingCostPct(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.sellingCostPct ? sellingCostPct : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setSellingCostPct(value); setEntered(previous => ({ ...previous, sellingCostPct: e.target.value !== "" })); }}
                 />
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium">Expected Years at Station</label>
-                <input
+                <label htmlFor="expected-years-at-station" className="block text-sm font-medium">Expected Years at Station</label>
+              <input id="expected-years-at-station"
                   type="number"
                   step="0.5"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={yearsAtStation}
-                  onChange={(e) => setYearsAtStation(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.yearsAtStation ? yearsAtStation : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setYearsAtStation(value); setEntered(previous => ({ ...previous, yearsAtStation: e.target.value !== "" })); }}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium">Comparable Monthly Rent</label>
-                <input
+                <label htmlFor="comparable-monthly-rent" className="block text-sm font-medium">Comparable Monthly Rent</label>
+              <input id="comparable-monthly-rent"
                   type="number"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={comparableRent}
-                  onChange={(e) => setComparableRent(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.comparableRent ? comparableRent : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setComparableRent(value); setEntered(previous => ({ ...previous, comparableRent: e.target.value !== "" })); }}
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium">Annual Appreciation Assumption (%)</label>
-              <input
+              <label htmlFor="annual-appreciation-assumption" className="block text-sm font-medium">Annual Appreciation Assumption (%)</label>
+              <input id="annual-appreciation-assumption"
                 type="number"
                 step="0.1"
-                className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                value={annualAppreciationPct}
-                onChange={(e) => setAnnualAppreciationPct(Number(e.target.value) || 0)}
+                className="field mt-1 w-full rounded-xl border px-3 py-2"
+                value={entered.annualAppreciationPct ? annualAppreciationPct : ""}
+                onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setAnnualAppreciationPct(value); setEntered(previous => ({ ...previous, annualAppreciationPct: e.target.value !== "" })); }}
               />
               <p className="mt-1 text-xs text-gray-500">
                 Keep this conservative. You can even set it to 0% as a stress test.
@@ -373,44 +377,44 @@ export default function RentVsBuyClient() {
               {keepAsRental && (
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label className="block text-sm font-medium">Expected Monthly Rent</label>
-                    <input
+                    <label htmlFor="expected-monthly-rent" className="block text-sm font-medium">Expected Monthly Rent</label>
+              <input id="expected-monthly-rent"
                       type="number"
-                      className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                      value={futureMonthlyRent}
-                      onChange={(e) => setFutureMonthlyRent(Number(e.target.value) || 0)}
+                      className="field mt-1 w-full rounded-xl border px-3 py-2"
+                      value={entered.futureMonthlyRent ? futureMonthlyRent : ""}
+                      onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setFutureMonthlyRent(value); setEntered(previous => ({ ...previous, futureMonthlyRent: e.target.value !== "" })); }}
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium">Vacancy (%)</label>
-                    <input
+                    <label htmlFor="vacancy" className="block text-sm font-medium">Vacancy (%)</label>
+              <input id="vacancy"
                       type="number"
                       step="0.1"
-                      className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                      value={vacancyPct}
-                      onChange={(e) => setVacancyPct(Number(e.target.value) || 0)}
+                      className="field mt-1 w-full rounded-xl border px-3 py-2"
+                      value={entered.vacancyPct ? vacancyPct : ""}
+                      onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setVacancyPct(value); setEntered(previous => ({ ...previous, vacancyPct: e.target.value !== "" })); }}
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium">Property Management (%)</label>
-                    <input
+                    <label htmlFor="property-management" className="block text-sm font-medium">Property Management (%)</label>
+              <input id="property-management"
                       type="number"
                       step="0.1"
-                      className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                      value={managementPct}
-                      onChange={(e) => setManagementPct(Number(e.target.value) || 0)}
+                      className="field mt-1 w-full rounded-xl border px-3 py-2"
+                      value={entered.managementPct ? managementPct : ""}
+                      onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setManagementPct(value); setEntered(previous => ({ ...previous, managementPct: e.target.value !== "" })); }}
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium">Rental Maintenance / Month</label>
-                    <input
+                    <label htmlFor="rental-maintenance-month" className="block text-sm font-medium">Rental Maintenance / Month</label>
+              <input id="rental-maintenance-month"
                       type="number"
-                      className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                      value={rentalMaintenanceMonthly}
-                      onChange={(e) => setRentalMaintenanceMonthly(Number(e.target.value) || 0)}
+                      className="field mt-1 w-full rounded-xl border px-3 py-2"
+                      value={entered.rentalMaintenanceMonthly ? rentalMaintenanceMonthly : ""}
+                      onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setRentalMaintenanceMonthly(value); setEntered(previous => ({ ...previous, rentalMaintenanceMonthly: e.target.value !== "" })); }}
                     />
                   </div>
                 </div>
@@ -419,7 +423,8 @@ export default function RentVsBuyClient() {
           </div>
         </section>
 
-        <section className="rounded-3xl border bg-white p-6 md:p-8 shadow-sm">
+        {!ready && <section className="rounded-3xl border bg-white p-6 text-sm text-gray-600">Enter all scenario amounts to see a comparison. Enter zero for costs that do not apply.</section>}
+        <section hidden={!ready} className="rounded-3xl border bg-white p-6 md:p-8 shadow-sm">
           <h2 className="text-lg font-semibold">Results</h2>
           <p className="mt-1 text-sm text-gray-600">
             A more realistic comparison that gives buying credit for equity built.
@@ -469,10 +474,10 @@ export default function RentVsBuyClient() {
             </div>
 
             <div className="rounded-2xl border p-4">
-              <div className="text-sm font-medium">Recovered Equity at Sale</div>
+              <div className="text-sm font-medium">Net Equity at Sale</div>
               <div className="mt-3 text-2xl font-bold">{fmtUSD(recoveredEquity)}</div>
               <div className="mt-1 text-xs text-gray-500">
-                After estimated selling costs and remaining loan balance
+                After estimated selling costs and remaining loan balance; negative equity requires cash at closing
               </div>
             </div>
 

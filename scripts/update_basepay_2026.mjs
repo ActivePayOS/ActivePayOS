@@ -13,9 +13,6 @@ const URLS = {
   EM: "https://www.dfas.mil/MilitaryMembers/payentitlements/Pay-Tables/Basic-Pay/EM/",
 };
 
-// Public mirror (often accessible when DFAS blocks automated traffic)
-const NAVYCS_ALL = "https://www.navycs.com/charts/2026-military-pay-chart.html";
-
 const HEADERS = [
   "2 or less","Over 2","Over 3","Over 4","Over 6","Over 8","Over 10","Over 12","Over 14","Over 16","Over 18",
   "Over 20","Over 22","Over 24","Over 26","Over 28","Over 30","Over 32","Over 34","Over 36","Over 38","Over 40"
@@ -52,12 +49,6 @@ function parseMoneyCell(s) {
   return Number.isFinite(n) ? n : null;
 }
 
-function normalizeTo22(nums) {
-  const out = new Array(22).fill(null);
-  for (let i = 0; i < Math.min(22, nums.length); i++) out[i] = nums[i];
-  return out;
-}
-
 function totalNumericCount(outTables) {
   let c = 0;
   for (const tbl of Object.values(outTables)) {
@@ -68,33 +59,8 @@ function totalNumericCount(outTables) {
   return c;
 }
 
-let navyCache = null; // { html, sourceUrl }
-
 async function fetchHtml(url) {
-  const militarypayMirror = url.replace(
-    "https://www.dfas.mil/MilitaryMembers/payentitlements/Pay-Tables/Basic-Pay/",
-    "https://militarypay.defense.gov/Pay/Pay-Tables/Basic-Pay/"
-  );
-
-  const candidates = [url, militarypayMirror, NAVYCS_ALL];
-
-  // cache NavyCS so we don't refetch 4x
-  if (navyCache && candidates.includes(NAVYCS_ALL)) {
-    // still try DFAS/MilitaryPay first each time; if those fail in your fetchHtmlWithFallback,
-    // it will eventually hit NavyCS; caching that is handled below.
-  }
-
-  const { html, sourceUrl } = await fetchHtmlWithFallback(candidates);
-
-  if (sourceUrl !== url) {
-    console.warn(`->  Fallback used: ${url} -> ${sourceUrl}`);
-  }
-
-  if (sourceUrl === NAVYCS_ALL) {
-    navyCache = { html, sourceUrl };
-  }
-
-  return { html, sourceUrl };
+  return fetchHtmlWithFallback([url]);
 }
 
 function extractGradeRowsFromHtml(html, gradesNeeded) {
@@ -114,25 +80,11 @@ function extractGradeRowsFromHtml(html, gradesNeeded) {
 
     const nums = cells
       .slice(1)
-      .map(parseMoneyCell)
-      .filter((x) => typeof x === "number" && Number.isFinite(x));
+      .map(parseMoneyCell);
 
-    found[g] = normalizeTo22(nums);
+    if (nums.length !== 22 || found[g]) throw new Error(`Ambiguous DFAS row ${g}; review column headers before updating.`);
+    found[g] = nums;
   });
-
-  // If we didn't find them in tables (some pages are weird), try "row-like" divs/lists
-  // but only as a last resort.
-  if (Object.keys(found).length === 0) {
-    const text = $("body").text();
-    for (const g0 of need) {
-      const idx = text.toUpperCase().indexOf(g0);
-      if (idx === -1) continue;
-      const window = text.slice(idx, idx + 20000);
-      const toks = window.match(/\d{1,3}(?:,\d{3})*\.\d{2}/g) || [];
-      const nums = toks.map((t) => Number(t.replace(/,/g, ""))).filter(Number.isFinite);
-      found[g0] = normalizeTo22(nums.slice(0, 22));
-    }
-  }
 
   return found;
 }
@@ -153,7 +105,9 @@ async function main() {
 
   for (const [key, url] of Object.entries(URLS)) {
     const gradesNeeded = GRADES[key];
-    const { html } = await fetchHtml(url);
+    const { html, sourceUrl } = await fetchHtml(url);
+    if (!new RegExp(`Effective[^<]{0,80}January\\s+1,?\\s+${YEAR}`, "i").test(cheerio.load(html)("body").text())) throw new Error(`Unverified effective year at ${sourceUrl}`);
+    out.sources[key] = sourceUrl;
 
     const extracted = extractGradeRowsFromHtml(html, gradesNeeded);
 
@@ -161,7 +115,8 @@ async function main() {
     const table = {};
     for (const g of gradesNeeded) {
       const ng = normalizeGrade(g);
-      table[g] = extracted[ng] ?? normalizeTo22([]);
+      if (!extracted[ng]) throw new Error(`Missing published row ${g}; existing dataset preserved.`);
+      table[g] = extracted[ng];
     }
 
     if (!tableHasAnyNumbers(table)) {
@@ -184,6 +139,10 @@ async function main() {
   const outDir = path.join(process.cwd(), "data", "basepay");
   fs.mkdirSync(outDir, { recursive: true });
   const outPath = path.join(outDir, `${YEAR}.json`);
+  // Preserve separately verified footnotes; never lose the reduced E-1 rate.
+  const existing = JSON.parse(fs.readFileSync(outPath, "utf8"));
+  if (!existing.e1UnderFourMonthsMonthly) throw new Error("Missing verified E-1 footnote rate");
+  Object.assign(out, { e1UnderFourMonthsMonthly: existing.e1UnderFourMonthsMonthly });
   fs.writeFileSync(outPath, JSON.stringify(out, null, 2), "utf8");
   console.log(`[ok] Wrote ${outPath}`);
 }

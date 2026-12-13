@@ -72,6 +72,7 @@ describe("budgetOverview", () => {
 const PROJECTION: ProjectionExport = {
   generatedOn: "2026-07-30",
   scenario: {
+      retirementInputsConfirmed: true,
     branchLabel: "Marine Corps",
     track: "enlisted",
     grade: "E-5",

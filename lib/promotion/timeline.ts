@@ -66,12 +66,11 @@ function toISO(date: Date): string {
 }
 function addMonths(iso: string, months: number): string {
   const d = parseISO(iso);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
   d.setUTCMonth(d.getUTCMonth() + months);
-  return toISO(d);
-}
-function addDays(iso: string, days: number): string {
-  const d = parseISO(iso);
-  d.setUTCDate(d.getUTCDate() + days);
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, lastDay));
   return toISO(d);
 }
 function ymBetween(aISO: string, bISO: string): { months: number; label: string } {
@@ -140,13 +139,14 @@ export function buildPromotionTimeline(
     (s) => gradeRank(s.toGrade) > startRank
   );
 
-  let prevPay = startPay;
+  let prevGrade = inputs.startGrade;
   let prevTisMonths = 0; // TIS at which the prior grade is held
   let finalGrade = inputs.startGrade;
   for (const step of steps) {
     const dateISO = addMonths(accession, step.tisMonths);
     const years = step.tisMonths / 12;
     const pay = basePayFor(dataset, step.toGrade, years);
+    const prevPay = basePayFor(dataset, prevGrade, years, step.tisMonths);
     const delta = pay != null && prevPay != null ? pay - prevPay : null;
 
     // Early-promotion window — only meaningful if it lands AFTER you've earned
@@ -184,7 +184,7 @@ export function buildPromotionTimeline(
       })
     );
 
-    prevPay = pay;
+    prevGrade = step.toGrade;
     prevTisMonths = step.tisMonths;
     finalGrade = step.toGrade;
   }
@@ -192,52 +192,6 @@ export function buildPromotionTimeline(
   // Milestones
   const etsISO = addMonths(accession, Math.round(inputs.contractYears * 12));
   const retirementISO = addMonths(accession, 240);
-
-  events.push(
-    make({
-      id: "gi-initial",
-      dateISO: addDays(accession, 90),
-      kind: "gi-bill",
-      title: "Post-9/11 GI Bill: initial eligibility",
-      detail: "About 90 days of active service reaches the 50% benefit tier.",
-      estimate: true,
-    })
-  );
-  events.push(
-    make({
-      id: "gi-100",
-      dateISO: addMonths(accession, 36),
-      kind: "gi-bill",
-      title: "Post-9/11 GI Bill: 100% tier",
-      detail: "36 months of aggregate active service reaches the full benefit.",
-      estimate: true,
-    })
-  );
-  events.push(
-    make({
-      id: "tsp-vest",
-      dateISO: addMonths(accession, 24),
-      kind: "service",
-      title: "TSP automatic 1% vested",
-      detail: "Government automatic 1% contribution vests at 2 years of service.",
-      estimate: false,
-    })
-  );
-
-  // Reenlistment window (only if it lands meaningfully after start)
-  const reenlistISO = addMonths(etsISO, -12);
-  if (reenlistISO > accession) {
-    events.push(
-      make({
-        id: "reenlist",
-        dateISO: reenlistISO,
-        kind: "service",
-        title: "Reenlistment window (typical)",
-        detail: "Reenlistment commonly opens ~12 months before contract end.",
-        estimate: true,
-      })
-    );
-  }
 
   events.push(
     make({
@@ -251,22 +205,12 @@ export function buildPromotionTimeline(
   );
   events.push(
     make({
-      id: "brs-cont",
-      dateISO: addMonths(accession, 144),
-      kind: "service",
-      title: "BRS continuation pay decision (~12 yr)",
-      detail: "Blended Retirement System continuation pay is offered around 12 years.",
-      estimate: true,
-    })
-  );
-  events.push(
-    make({
       id: "retire",
       dateISO: retirementISO,
       kind: "retirement",
-      title: "Active-duty retirement eligibility (20 yr)",
-      detail: "20 years of active service reaches retirement eligibility.",
-      estimate: false,
+      title: "20-year service anniversary",
+      detail: "Service anniversary only. Retirement eligibility requires confirmation of creditable active service and applicable personnel rules.",
+      estimate: true,
     })
   );
 

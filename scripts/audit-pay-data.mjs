@@ -119,8 +119,9 @@ function main() {
     }
   }
 
-  if (basePay.e1UnderFourMonthsMonthly !== 2226.0) {
-    fail(`E-1 under-4-months rate = ${basePay.e1UnderFourMonthsMonthly}, expected 2226.0.`);
+  // DFAS 2026 enlisted table, note 5; EO 14368 Schedule 8.
+  if (basePay.e1UnderFourMonthsMonthly !== 2225.7) {
+    fail(`E-1 under-4-months rate = ${basePay.e1UnderFourMonthsMonthly}, expected 2225.7.`);
   }
 
   // O-9/O-10 basic pay is capped by Executive Schedule Level II: every column

@@ -19,16 +19,16 @@ describe("mapPayGrade", () => {
   });
 
   it("maps prior-enlisted officer grades onto the officer track", () => {
-    expect(mapPayGrade("O-2E")).toEqual({ grade: "O-2", track: "officer" });
+    expect(mapPayGrade("O-2E")).toEqual({ grade: "O-2E", track: "officer" });
   });
 
-  it("clamps flag/general grades to the projector's O-6 ceiling", () => {
-    expect(mapPayGrade("O-8")).toEqual({ grade: "O-6", track: "officer" });
-    expect(mapPayGrade("O-10")).toEqual({ grade: "O-6", track: "officer" });
+  it("preserves flag/general grades instead of downgrading pay", () => {
+    expect(mapPayGrade("O-8")).toEqual({ grade: "O-8", track: "officer" });
+    expect(mapPayGrade("O-10")).toEqual({ grade: "O-10", track: "officer" });
   });
 
   it("returns null for grades the projector doesn't model", () => {
-    expect(mapPayGrade("W-3")).toBeNull();
+    expect(mapPayGrade("W-3")).toEqual({ grade: "W-3", track: "officer" });
     expect(mapPayGrade("Cadet")).toBeNull();
     expect(mapPayGrade("")).toBeNull();
   });

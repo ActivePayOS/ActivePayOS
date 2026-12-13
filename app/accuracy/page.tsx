@@ -97,6 +97,12 @@ export default function AccuracyPage() {
         </p>
       </header>
 
+      <section className="rounded-3xl border bg-white p-6 text-sm">
+        <h2 className="text-lg font-semibold">Published pay and personal eligibility</h2>
+        <p className="mt-2">On December 13, 2026, all 594 basic-pay table cells and the reduced E-1 rate were compared with <a className="underline" href="https://www.whitehouse.gov/wp-content/uploads/2025/12/2025PayTables.eo_.TABLES.pdf">the government?s 2026 Schedule 8</a>. Regression tests now compare every cell.</p>
+        <p className="mt-2">The calculators do not infer future promotions or annual military pay raises. Published promotion eligibility is not an individual promotion order. Savings projections hold the entered grade and pay-table year constant, applying published longevity steps. PCS budgets use confirmed amounts and written estimates.</p>
+        <p className="mt-2">These source checks do not establish individual allowances, retirement eligibility, or exact tax withholding. Unknown inputs remain unavailable or require confirmation.</p>
+      </section>
       <section className="grid gap-4 md:grid-cols-4">
         <div className="rounded-2xl border bg-white p-5 shadow-sm">
           <div className="text-xs text-gray-500">Pay data year</div>

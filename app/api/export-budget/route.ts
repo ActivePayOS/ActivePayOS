@@ -1,3 +1,4 @@
+import { readExportRequest, validFields } from "@/lib/export/request";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { NextRequest, NextResponse } from "next/server";
@@ -91,21 +92,19 @@ function fileResponse(
 }
 
 export async function POST(req: NextRequest) {
-  const contentLength = Number(req.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
-    return NextResponse.json({ error: "Request body too large" }, { status: 413 });
+  const parsed = await readExportRequest(req, MAX_BODY_BYTES);
+  if (parsed.error) return parsed.error;
+  const input = parsed.body;
+  if (!validFields(input, {
+    strings: ["grade", "yosLabel", "zip", "stationMode", "locationLabel", "housingLabel", "stateOfLegalResidence", "format", "pdfLayout"],
+    numbers: ["year", "basePayMonthly", "bahMonthly", "basMonthly", "otherIncomeMonthly", "housingTargetPct", "foodTargetPct", "savingsTargetPct", "tspPct", "stateTaxPct", "annualTotal", "annualBasePay", "annualBah", "annualBas"],
+    booleans: ["withDependents", "receivesBah"],
+  }) || (input.format !== undefined && !["xlsx", "csv", "txt", "pdf"].includes(String(input.format)))
+    || (input.stationMode !== undefined && !["stateside", "oconus"].includes(String(input.stationMode)))
+    || ["basePayMonthly", "bahMonthly", "basMonthly", "otherIncomeMonthly"].some(key => typeof input[key] === "number" && (input[key] < 0 || input[key] > 1e9))) {
+    return NextResponse.json({ error: "Invalid export fields" }, { status: 400 });
   }
-
-  let body: ExportPayload;
-  try {
-    const raw = await req.text();
-    if (raw.length > MAX_BODY_BYTES) {
-      return NextResponse.json({ error: "Request body too large" }, { status: 413 });
-    }
-    body = JSON.parse(raw) as ExportPayload;
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
+  const body = input as unknown as ExportPayload;
 
   const year = Math.trunc(num(body.year, 2026));
 
@@ -241,6 +240,8 @@ export async function POST(req: NextRequest) {
       grade: body.grade ?? "",
       yosLabel: body.yosLabel ?? "",
       zip5,
+      locationLabel: stationMode === "oconus" ? locationLabel : undefined,
+      housingLabel: stationMode === "oconus" ? "OHA" : "BAH",
       receivesBah,
       dependents: !!body.withDependents,
       stateOfLegalResidence,
@@ -297,7 +298,7 @@ export async function POST(req: NextRequest) {
 
     head("Suggested target", "Amount", "What it means");
     const targets: Array<[string, number, string]> = [
-      ["Housing budget", bah * housingTargetPct, "A common target: keep housing at or under BAH."],
+      ["Housing budget", bah * housingTargetPct, `A common target: keep housing at or under ${stationMode === "oconus" ? "OHA" : "BAH"}.`],
       ["Food budget", bas * foodTargetPct, "BAS is meant to cover the servicemember's own meals."],
       [
         "Minimum monthly savings",

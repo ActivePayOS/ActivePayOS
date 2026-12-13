@@ -1,3 +1,4 @@
+import { csvCell } from "./csv-cell";
 // lib/export/bundle.ts
 // Cross-tool report bundle: any of the three money tools (Pay Calculator,
 // Budget Builder, Wealth Projector) can export the other tools' reports.
@@ -32,7 +33,7 @@ import {
 } from "./projection";
 import { generateProjectionPdf } from "./projection-pdf";
 import { payOverview, budgetOverview, projectionOverview, type OverviewItem } from "./overview";
-import { loadTransfer, type PayTransfer } from "@/lib/budget/transfer";
+import { loadPayReport, type PayTransfer } from "@/lib/budget/transfer";
 import { BUDGET_KEY, loadProjectionSnapshot } from "@/lib/profile/handoff";
 
 export type BundleSectionId = "pay" | "budget" | "projection";
@@ -64,6 +65,8 @@ export function paySummaryFromTransfer(t: PayTransfer, generatedOn: string): Pay
     grade: t.meta.grade,
     yosLabel: t.meta.yosLabel,
     zip5: t.meta.receivesBah && t.meta.location !== "-" ? t.meta.location : undefined,
+    locationLabel: t.meta.location,
+    housingLabel: t.meta.housingAllowanceLabel,
     receivesBah: t.meta.receivesBah,
     dependents: t.meta.dependents,
     stateOfLegalResidence: t.meta.stateOfLegalResidence,
@@ -160,7 +163,7 @@ export function availabilityForSections(): {
   available: boolean;
   hint?: string;
 }[] {
-  const pay = typeof window === "undefined" ? null : loadTransfer();
+  const pay = typeof window === "undefined" ? null : loadPayReport();
   const budget = loadSavedBudgetState();
   const projection = loadProjectionSnapshot();
   return [
@@ -205,7 +208,7 @@ export function buildBundleData(live: Partial<BundleData>): {
   const today = new Date().toISOString().slice(0, 10);
 
   if (!data.pay) {
-    const t = typeof window === "undefined" ? null : loadTransfer();
+    const t = typeof window === "undefined" ? null : loadPayReport();
     if (t) {
       data.pay = paySummaryFromTransfer(t, t.generatedOn || today);
       staleness.pay = `Pay figures from the Pay Calculator hand-off saved ${t.generatedOn || "on this device"}.`;
@@ -253,16 +256,7 @@ function bundleGeneratedOn(data: BundleData): string {
   );
 }
 
-function csvCell(value: string | number): string {
-  let s = String(value);
-  if (/^[=+\-@\t\r]/.test(s) && !/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(s)) {
-    s = `'${s}`;
-  }
-  if (/[",\n]/.test(s)) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
-}
+
 
 function csvRow(cells: Array<string | number>): string {
   return cells.map(csvCell).join(",");

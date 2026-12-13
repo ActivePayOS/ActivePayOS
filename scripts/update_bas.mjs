@@ -7,9 +7,7 @@ const BEST_EFFORT = process.env.BEST_EFFORT === "1";
 
 // Multiple sources because DFAS blocks GitHub Actions runners
 const BAS_SOURCES = [
-    // NavyCS tends to be easiest to scrape when .mil blocks
-    "https://www.navycs.com/bas.html",
-    // Some mirrors that sometimes work
+    // Government sources only; a blocked source must not change provenance.
     "https://militarypay.defense.gov/Pay/Pay-Tables/BAS/",
     "https://www.dfas.mil/MilitaryMembers/payentitlements/Pay-Tables/bas/",
   ];
@@ -82,7 +80,7 @@ async function main() {
   const out = {
     year: latest.year,
     effectiveDate: `${latest.year}-01-01`,
-    source: "DFAS/DoW (mirrors)",
+    source: "DFAS / Military Compensation",
     generatedAt: new Date().toISOString(),
     sourceUrl,
     rates: {

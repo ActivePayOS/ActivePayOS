@@ -1668,8 +1668,8 @@ export function analyzeTradeSpace(p: ProjectionExport, opts: TradeSpaceOptions =
     civilianMonthlySavings: opts.civilianMonthlySavings,
   };
 
-  const retirement = retirementSection(p, resolved);
-  const stayVsLeave = p.years.length > 0 ? stayVsLeaveSection(p, resolved) : null;
+  const retirement = s.retirementInputsConfirmed === true ? retirementSection(p, resolved) : null;
+  const stayVsLeave = s.retirementInputsConfirmed === true && p.years.length > 0 ? stayVsLeaveSection(p, resolved) : null;
   const rothVsTraditional = rothSection(p);
   const ira = iraSection(p);
 
@@ -1694,6 +1694,7 @@ export function analyzeTradeSpace(p: ProjectionExport, opts: TradeSpaceOptions =
       a("tax-basis", "Tax basis", "pre-tax unless stated", "text", "Balances and the pension are compared pre-tax. Only the Roth section applies tax rates, because only it has one to apply.", "default"),
     ],
     caveats: [
+      c("calendar-scenario", "Full-calendar-year scenario beginning January 1 of the selected pay-table year, with zero contributions already made in that year. Published pay and contribution limits are held constant; this is not a remaining-year payroll forecast.", "info"),
       c("estimate", "Every figure here is a planning estimate built on assumed returns and assumed tax rates. None of it is a guarantee, and none of it is individual financial advice.", "caution"),
       c("verify", "Verify pay tables at DFAS and contribution limits at tsp.gov and irs.gov before acting on any of it.", "info"),
     ],

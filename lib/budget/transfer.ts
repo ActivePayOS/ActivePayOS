@@ -11,6 +11,7 @@
 import type { BudgetItem } from "@/lib/sankey/model";
 
 const TRANSFER_KEY = "activepayos:pay-transfer:v1";
+const PAY_REPORT_KEY = "activepayos:pay-report:v1";
 
 /** How the imported income is broken out in the budget. */
 export type TransferMode = "combined" | "bysource";
@@ -60,18 +61,31 @@ export type PayTransfer = {
 function isTransfer(x: unknown): x is PayTransfer {
   if (!x || typeof x !== "object") return false;
   const t = x as Partial<PayTransfer>;
+  const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
   return (
     t.v === 1 &&
+    typeof t.generatedOn === "string" &&
     !!t.meta &&
+    finite(t.meta.year) &&
+    [t.meta.grade, t.meta.yosLabel, t.meta.location, t.meta.stateOfLegalResidence].every(v => typeof v === "string") &&
+    typeof t.meta.dependents === "boolean" && typeof t.meta.receivesBah === "boolean" &&
+    (t.meta.housingAllowanceLabel === undefined || t.meta.housingAllowanceLabel === "BAH" || t.meta.housingAllowanceLabel === "OHA") &&
     !!t.income &&
+    [t.income.base, t.income.bah, t.income.bas].every(finite) &&
+    Array.isArray(t.income.specials) &&
+    t.income.specials.every(s => s && typeof s.label === "string" && finite(s.monthly)) &&
     !!t.deductions &&
-    typeof t.income.base === "number"
+    [t.deductions.federal, t.deductions.state, t.deductions.fica, t.deductions.sgli, t.deductions.tsp, t.deductions.tspPct].every(finite) &&
+    (t.deductions.tspType === "traditional" || t.deductions.tspType === "roth") &&
+    finite(t.grossMonthly) && finite(t.takeHomeMonthly)
   );
 }
 
 export function saveTransfer(t: PayTransfer): boolean {
   if (typeof window === "undefined") return false;
+  if (!isTransfer(t)) return false;
   try {
+    localStorage.setItem(PAY_REPORT_KEY, JSON.stringify(t));
     localStorage.setItem(TRANSFER_KEY, JSON.stringify(t));
     return true;
   } catch {
@@ -94,13 +108,26 @@ export function loadTransfer(): PayTransfer | null {
 export function clearTransfer() {
   if (typeof window === "undefined") return;
   try {
+    const pending = loadTransfer();
+    if (pending) localStorage.setItem(PAY_REPORT_KEY, JSON.stringify(pending));
     localStorage.removeItem(TRANSFER_KEY);
   } catch {
     // ignore
   }
 }
 
-const round0 = (n: number) => Math.max(0, Math.round(n));
+/** Reports survive consumption of the one-time budget import. */
+export function loadPayReport(): PayTransfer | null {
+  const pending = loadTransfer();
+  if (pending) return pending;
+  if (typeof window === "undefined") return null;
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(PAY_REPORT_KEY) ?? "null");
+    return isTransfer(parsed) ? parsed : null;
+  } catch { return null; }
+}
+
+const roundMoney = (n: number) => Number.isFinite(n) ? Math.max(0, Math.round(n * 100) / 100) : 0;
 
 /**
  * Turn a pay transfer into ready-to-use budget rows.
@@ -122,21 +149,21 @@ export function buildBudgetFromTransfer(
 
   const income: BudgetItem[] =
     mode === "combined"
-      ? [{ id: "t-inc-gross", label: "Military pay (gross)", amount: round0(t.grossMonthly) }]
+      ? [{ id: "t-inc-gross", label: "Military pay (gross)", amount: roundMoney(t.grossMonthly) }]
       : [
-          { id: "t-inc-base", label: "Base Pay", amount: round0(inc.base) },
+          { id: "t-inc-base", label: "Base Pay", amount: roundMoney(inc.base) },
           ...(inc.bah > 0
-            ? [{ id: "t-inc-bah", label: t.meta.housingAllowanceLabel ?? "BAH", amount: round0(inc.bah) }]
+            ? [{ id: "t-inc-bah", label: t.meta.housingAllowanceLabel ?? "BAH", amount: roundMoney(inc.bah) }]
             : []),
           ...(inc.bas > 0
-            ? [{ id: "t-inc-bas", label: "BAS", amount: round0(inc.bas) }]
+            ? [{ id: "t-inc-bas", label: "BAS", amount: roundMoney(inc.bas) }]
             : []),
           ...inc.specials
             .filter((s) => s.monthly > 0)
             .map((s, i) => ({
               id: `t-inc-sp-${i}`,
               label: s.label || "Special pay",
-              amount: round0(s.monthly),
+              amount: roundMoney(s.monthly),
             })),
         ];
 
@@ -144,10 +171,10 @@ export function buildBudgetFromTransfer(
   // common empty categories the member can fill in.
   const living: BudgetItem[] = [
     ...(inc.bah > 0
-      ? [{ id: "t-exp-housing", label: "Housing", amount: round0(inc.bah) }]
+      ? [{ id: "t-exp-housing", label: "Housing", amount: roundMoney(inc.bah) }]
       : [{ id: "t-exp-housing", label: "Housing", amount: 0 }]),
     ...(inc.bas > 0
-      ? [{ id: "t-exp-food", label: "Groceries", amount: round0(inc.bas) }]
+      ? [{ id: "t-exp-food", label: "Groceries", amount: roundMoney(inc.bas) }]
       : [{ id: "t-exp-food", label: "Groceries", amount: 0 }]),
     { id: "t-exp-transport", label: "Transportation", amount: 0 },
     { id: "t-exp-utilities", label: "Utilities", amount: 0 },
@@ -157,22 +184,22 @@ export function buildBudgetFromTransfer(
 
   // Deduction rows — kept together at the end so they read as "off the top."
   const deductions: BudgetItem[] = [
-    { id: "t-exp-federal", label: "Federal tax", amount: round0(d.federal) },
+    { id: "t-exp-federal", label: "Federal tax", amount: roundMoney(d.federal) },
     ...(d.state > 0
-      ? [{ id: "t-exp-state", label: "State tax", amount: round0(d.state) }]
+      ? [{ id: "t-exp-state", label: "State tax", amount: roundMoney(d.state) }]
       : []),
-    { id: "t-exp-fica", label: "FICA (Social Security + Medicare)", amount: round0(d.fica) },
+    { id: "t-exp-fica", label: "FICA (Social Security + Medicare)", amount: roundMoney(d.fica) },
     ...(d.tsp > 0
       ? [
           {
             id: "t-exp-tsp",
             label: `TSP (${Math.round(d.tspPct * 100)}% ${d.tspType})`,
-            amount: round0(d.tsp),
+            amount: roundMoney(d.tsp),
           },
         ]
       : []),
     ...(d.sgli > 0
-      ? [{ id: "t-exp-sgli", label: "SGLI", amount: round0(d.sgli) }]
+      ? [{ id: "t-exp-sgli", label: "SGLI", amount: roundMoney(d.sgli) }]
       : []),
   ];
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { contributionStatus } from "@/lib/pay/contribution-status";
+
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import SankeySvg from "@/components/sankey/SankeySvg";
@@ -120,22 +122,9 @@ function tspPctLabel(pct: number) {
 // interactive UI only once we're safely on the client.
 const emptySubscribe = () => () => {};
 
-// Illustrative monthly defaults — the user edits everything.
-const DEFAULT_INCOME: BudgetItem[] = [
-  { id: "inc-1", label: "Base Pay", amount: 3826 },
-  { id: "inc-2", label: "BAH", amount: 2100 },
-  { id: "inc-3", label: "BAS", amount: 465 },
-];
-const DEFAULT_EXPENSES: BudgetItem[] = [
-  { id: "exp-1", label: "Housing", amount: 1800 },
-  { id: "exp-2", label: "Groceries", amount: 600 },
-  { id: "exp-3", label: "Transportation", amount: 450 },
-  { id: "exp-4", label: "Savings & TSP", amount: 750 },
-  { id: "exp-5", label: "Debt payments", amount: 300 },
-  { id: "exp-6", label: "Utilities", amount: 250 },
-  { id: "exp-7", label: "Insurance", amount: 200 },
-  { id: "exp-8", label: "Fun money", amount: 350 },
-];
+// New budgets contain no assumed income or expenses.
+const DEFAULT_INCOME: BudgetItem[] = [];
+const DEFAULT_EXPENSES: BudgetItem[] = [];
 
 // One-time read of any budget the user previously saved on THIS device.
 // Used as a lazy useState initializer so there is no setState-in-effect and no
@@ -224,7 +213,7 @@ export default function BudgetClient() {
   // TSP (retirement). When importing, deductions (incl. TSP) come in as their
   // own expense rows, so the percentage-based section starts at 0.
   const [tspPct, setTspPct] = useState<number>(() =>
-    loadTransfer() ? 0 : loadSaved()?.tspPct ?? 0.05
+    loadTransfer() ? 0 : loadSaved()?.tspPct ?? 0
   );
   const [tspBaseId, setTspBaseId] = useState<string>(() => loadSaved()?.tspBaseId ?? "inc-1");
   const [fundAlloc, setFundAlloc] = useState<FundAllocation>(
@@ -235,11 +224,11 @@ export default function BudgetClient() {
   // Panel toggles. The 50/30/20 coach can be switched off like TSP. The TSP
   // panel defaults to collapsed when the pay import already configured TSP —
   // that avoids prompting for something the member set on the Pay page.
-  const [showCoach, setShowCoach] = useState<boolean>(() => loadSaved()?.showCoach ?? true);
+  const [showCoach, setShowCoach] = useState<boolean>(() => loadSaved()?.showCoach ?? false);
   const [showTspPanel, setShowTspPanel] = useState<boolean>(() => {
     const t = loadTransfer();
     if (t) return t.deductions.tsp > 0 ? false : true;
-    return loadSaved()?.showTspPanel ?? true;
+    return loadSaved()?.showTspPanel ?? false;
   });
   // TSP settings carried in from the Pay Calculator (for the collapsed note).
   const [importedTsp] = useState(() => {
@@ -302,6 +291,10 @@ export default function BudgetClient() {
   // on refresh — no manual "save" step needed. Stays entirely in the browser.
   useEffect(() => {
     if (!mounted) return;
+    if (!income.length && !expenses.length && !goals.length) {
+      try { localStorage.removeItem(STORAGE_KEY); } catch { /* Storage is optional. */ }
+      return;
+    }
     try {
       localStorage.setItem(
         STORAGE_KEY,
@@ -349,6 +342,7 @@ export default function BudgetClient() {
   const tspBase = income.find((i) => i.id === tspBaseId) ?? income[0];
   const tspMonthly = showTspPanel ? Math.max(0, tspBase?.amount ?? 0) * tspPct : 0;
   const tspAnnual = tspMonthly * 12;
+  const tspStatus = contributionStatus(tspAnnual, TSP_ELECTIVE_DEFERRAL_LIMIT_2026);
   const tspPctToMax =
     TSP_ELECTIVE_DEFERRAL_LIMIT_2026 > 0 ? tspAnnual / TSP_ELECTIVE_DEFERRAL_LIMIT_2026 : 0;
   const fundTotal = TSP_FUNDS.reduce((a, f) => a + (fundAlloc[f.key] || 0), 0);
@@ -455,20 +449,20 @@ export default function BudgetClient() {
     setIncome(DEFAULT_INCOME);
     setExpenses(DEFAULT_EXPENSES);
     setCaptureInto("");
-    setTspPct(0.05);
+    setTspPct(0);
     setTspBaseId("inc-1");
     setFundAlloc(DEFAULT_FUND_ALLOCATION);
     setBucketOverrides({});
     setGoals([]);
-    setShowCoach(true);
-    setShowTspPanel(true);
+    setShowCoach(false);
+    setShowTspPanel(false);
     setIraEnabled(false);
     setIraMonthly(0);
     setIraType("roth");
     setCoachNote(null);
     setImportedNote(null);
     setTransferDismissed(true);
-    setSavedNote("Reset to the example budget.");
+    setSavedNote("Budget cleared. Add your income and expenses to begin.");
   }
 
   // ---- 50/30/20 coach actions ----
@@ -540,14 +534,14 @@ export default function BudgetClient() {
   // existing "Savings" row, else a new Savings row.
   function allocateLeftover() {
     if (leftover <= 0) return;
-    const amount = Math.round(leftover);
+    const amount = Math.round(leftover * 100) / 100;
     const targetId =
       captureId ??
       expenses.find((e) => /saving/i.test(e.label))?.id ??
       null;
     if (targetId) {
       setExpenses((prev) =>
-        prev.map((e) => (e.id === targetId ? { ...e, amount: Math.round(e.amount) + amount } : e))
+        prev.map((e) => (e.id === targetId ? { ...e, amount: Math.round((e.amount + amount) * 100) / 100 } : e))
       );
     } else {
       idCounter.current += 1;
@@ -563,7 +557,7 @@ export default function BudgetClient() {
   function sweepLeftoverToIra() {
     if (leftover <= 0) return;
     setIraEnabled(true);
-    setIraMonthly((prev) => Math.round(Math.max(0, prev) + leftover));
+    setIraMonthly((prev) => Math.round((Math.max(0, prev) + leftover) * 100) / 100);
   }
 
   // Set the TSP % that lands on the annual elective-deferral limit, so the user
@@ -783,9 +777,9 @@ export default function BudgetClient() {
           <div className="flex shrink-0 flex-col items-end gap-2">
             <span
               className="w-fit rounded-full border bg-gray-50 px-3 py-1 text-xs font-medium text-gray-700"
-              title="Your numbers stay in your browser. Nothing is sent to a server."
+              title="Inputs save in this browser. Server-generated downloads send the required report data once to create the file."
             >
-              🔒 Private — runs entirely in your browser
+              Inputs saved on this device
             </span>
             <span
               className="hidden items-center rounded-full border p-1 text-xs lg:inline-flex"
@@ -906,7 +900,7 @@ export default function BudgetClient() {
 
           <div
             className={
-              stackedLayout ? "space-y-6" : "grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]"
+              stackedLayout ? "space-y-6" : "grid grid-cols-1 gap-6 lg:grid-cols-[360px_minmax(0,1fr)]"
             }
           >
           {/* ------------------------------ Editor ------------------------------ */}
@@ -1233,19 +1227,19 @@ export default function BudgetClient() {
                     style={{
                       width: `${Math.min(100, tspPctToMax * 100)}%`,
                       backgroundColor:
-                        tspPctToMax > 1 ? "#ef4444" : tspPctToMax >= 0.95 ? "#f59e0b" : "#22c55e",
+                        tspStatus === "over" ? "#ef4444" : "#22c55e",
                     }}
                   />
                 </div>
                 <div
                   className="mt-1 text-xs font-medium"
                   style={{
-                    color: tspPctToMax > 1 ? "#ef4444" : tspPctToMax >= 0.95 ? "#b45309" : "#15803d",
+                    color: tspStatus === "over" ? "#ef4444" : "#15803d",
                   }}
                 >
                   {tspAnnual <= 0
                     ? "Set a percentage to start contributing."
-                    : tspPctToMax > 1
+                    : tspStatus === "over"
                     ? // The pacing warning below spells out the stop and its cost,
                       // so this line stays to the overage when that one is showing.
                       showTspPacingWarning

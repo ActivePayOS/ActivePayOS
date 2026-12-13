@@ -60,7 +60,7 @@ export default function PlanFlow({ current }: { current: PlanStep }) {
   return (
     <nav
       aria-label="Planning flow"
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border bg-white px-4 py-2.5 text-xs shadow-sm"
+      className="planning-flow flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl px-4 py-2.5 text-xs"
     >
       <span className="mr-1 font-semibold uppercase tracking-wide text-gray-400">Your flow</span>
       {STEPS.map((s, i) => {
@@ -109,7 +109,7 @@ export default function PlanFlow({ current }: { current: PlanStep }) {
         );
       })}
       <span className="ml-auto hidden text-[11px] text-gray-400 md:inline">
-        Data flows forward automatically — start anywhere.
+        Import saved inputs when you are ready.
       </span>
     </nav>
   );

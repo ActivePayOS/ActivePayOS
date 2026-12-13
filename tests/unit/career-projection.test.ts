@@ -16,64 +16,10 @@ import basepay2026 from "@/data/basepay/2026.json";
 
 const ds = basepay2026 as unknown as BasePayDataset;
 
-describe("gradeNumber / gradeAtTis", () => {
-  it("parses grade numbers", () => {
-    expect(gradeNumber("E-5")).toBe(5);
-    expect(gradeNumber("O-3")).toBe(3);
-  });
-
-  it("follows the Army enlisted schedule", () => {
-    expect(gradeAtTis("army", "enlisted", "E-1", 0)).toBe("E-1");
-    expect(gradeAtTis("army", "enlisted", "E-1", 6)).toBe("E-2");
-    expect(gradeAtTis("army", "enlisted", "E-1", 36)).toBe("E-5");
-    expect(gradeAtTis("army", "enlisted", "E-1", 144)).toBe("E-7");
-  });
-
-  it("floors at the member's current grade (never demotes)", () => {
-    // Schedule says E-2 at 6 months, but the member is already an E-4.
-    expect(gradeAtTis("army", "enlisted", "E-4", 6)).toBe("E-4");
-    // Once the schedule passes the member, it takes over.
-    expect(gradeAtTis("army", "enlisted", "E-4", 84)).toBe("E-6");
-  });
-
-  it("uses the DOPMA schedule for officers", () => {
-    expect(gradeAtTis("navy", "officer", "O-1", 18)).toBe("O-2");
-    expect(gradeAtTis("navy", "officer", "O-1", 120)).toBe("O-4");
-  });
-
-  it("reads the officer schedule against the commissioned clock when given one", () => {
-    // The officer ladder counts commissioned service, so a prior-enlisted O-1
-    // with 3 years of TOTAL service is still an O-1 one year after pinning.
-    // Omitting the clock keeps the old single-figure behaviour.
-    // Full coverage lives in tests/unit/service-clocks.test.ts.
-    expect(gradeAtTis("airforce", "officer", "O-1", 36)).toBe("O-2");
-    expect(gradeAtTis("airforce", "officer", "O-1", 36, { promotionMonths: 12 })).toBe("O-1");
-  });
-});
-
-describe("upcomingPromotions", () => {
-  it("lists promotions between now and separation only", () => {
-    // Army E-4 at 4 YOS staying 5 more years: E-5's 36-month point is already
-    // behind them, so it shows as due now rather than being dropped (the model
-    // pays that grade either way); E-6 at 84mo TIS = 36 months from now.
-    // E-7 (144mo) is beyond 9 YOS.
-    const promos = upcomingPromotions("army", "enlisted", "E-4", 4, 5);
-    expect(promos.map((p) => ({ monthIndex: p.monthIndex, toGrade: p.toGrade }))).toEqual([
-      { monthIndex: 0, toGrade: "E-5" },
-      { monthIndex: 36, toGrade: "E-6" },
-    ]);
-    expect(promos[0].behindSchedule).toBe(true);
-    expect(promos[1].behindSchedule).toBe(false);
-  });
-
-  it("skips grades at or below the current grade", () => {
-    const promos = upcomingPromotions("army", "enlisted", "E-6", 4, 10);
-    expect(promos.map((p) => p.toGrade)).toEqual(["E-7"]);
-  });
-
-  it("returns nothing when staying 0 years", () => {
-    expect(upcomingPromotions("army", "enlisted", "E-4", 4, 0)).toEqual([]);
-  });
+it("preserves the confirmed grade without inventing promotions", () => {
+  expect(gradeNumber("O-2E")).toBe(2);
+  expect(gradeAtTis("army", "enlisted", "E-4", 240)).toBe("E-4");
+  expect(upcomingPromotions("army", "enlisted", "E-4", 4, 20)).toEqual([]);
 });
 
 const BASE: CareerProjectionInput = {
@@ -103,16 +49,12 @@ const BASE: CareerProjectionInput = {
 };
 
 describe("projectCareerWealth", () => {
-  it("promotes on schedule and pays the table rate for the new grade", () => {
+  it("keeps the confirmed grade and uses published longevity steps", () => {
     const r = projectCareerWealth(BASE);
-    // Year 1–3 an E-5 (schedule floor passed E-5 at 36mo TIS; member is E-4
-    // at 48mo → schedule already says E-5 at 48mo TIS).
-    expect(r.years[0].grade).toBe("E-5");
-    // E-6 pins at 84mo TIS = month 36 → year 4 ends as E-6.
-    expect(r.years[3].grade).toBe("E-6");
-    // Year-end base pay matches the DFAS table at that grade/YOS.
-    // Year 1 end: E-5 at 5 YOS → over-4 column = 3,946.80.
-    expect(r.years[0].basePayMonthly).toBeCloseTo(3946.8, 1);
+    expect(r.years.every(y => y.grade === "E-4")).toBe(true);
+    expect(r.promotions).toEqual([]);
+    expect(r.payDataUnavailable).toBe(false);
+    expect(r.years[0].basePayMonthly).toBeCloseTo(ds.tables.EM["E-4"][3]!, 2);
   });
 
   it("pays every month from the member's own grade when there is no E rate", () => {
@@ -195,11 +137,11 @@ describe("projectCareerWealth", () => {
     expect(r.separationMonth).toBe(96);
   });
 
-  it("applies the annual pay raise on top of table pay", () => {
+  it("does not apply unapproved future pay raises", () => {
     const flat = projectCareerWealth({ ...BASE, modelPromotions: false });
     const raised = projectCareerWealth({ ...BASE, modelPromotions: false, annualPayRaise: 0.03 });
     // Year-2 pay = table pay × 1.03 (raise applies from the second year).
-    expect(raised.years[1].basePayMonthly).toBeCloseTo(flat.years[1].basePayMonthly * 1.03, 4);
+    expect(raised.years[1].basePayMonthly).toBeCloseTo(flat.years[1].basePayMonthly, 4);
     expect(raised.years[0].basePayMonthly).toBeCloseTo(flat.years[0].basePayMonthly, 4);
   });
 
@@ -350,14 +292,14 @@ describe("projectCareerWealth — TSP front-loading", () => {
     // engine's forfeiture and the helper's estimate must be the same dollars.
     const oneYear = projectCareerWealth({
       ...BASE,
-      tspPct: 0.6,
+      tspPct: 0.8,
       serviceYearsRemaining: 1,
       projectionYears: 1,
     });
     const pay = oneYear.payTimeline[0].basePayMonthly;
     expect(oneYear.payTimeline.every((p) => p.basePayMonthly === pay)).toBe(true);
 
-    const pacing = computeTspPacing(pay, 0.6);
+    const pacing = computeTspPacing(pay, 0.8);
     expect(pacing.frontLoading).toBe(true);
     expect(oneYear.totals.matchForfeited).toBeCloseTo(pacing.matchLostTotal, 6);
 
@@ -368,4 +310,11 @@ describe("projectCareerWealth — TSP front-loading", () => {
     );
     expect(firstStopped).toBe(pacing.limitReachedInMonth);
   });
+});
+
+it("shares the calendar-year employee deferral limit across TSP and civilian 401(k)", () => {
+  const result = projectCareerWealth({ ...BASE, brs: false, serviceYearsRemaining: 0.5,
+    projectionYears: 2, tspPct: 1, k401Monthly: 24000, k401MatchMonthly: 0, k401Return: 0 });
+  expect(result.years[0].balances.tsp + result.years[0].balances.k401).toBeCloseTo(TSP_ELECTIVE_DEFERRAL_LIMIT_2026, 5);
+  expect(result.final.balances.tsp + result.final.balances.k401).toBeCloseTo(2 * TSP_ELECTIVE_DEFERRAL_LIMIT_2026, 5);
 });

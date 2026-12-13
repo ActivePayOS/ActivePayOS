@@ -1,3 +1,4 @@
+import { readExportRequest, validFields } from "@/lib/export/request";
 import { NextRequest, NextResponse } from "next/server";
 import basepay2026 from "@/data/basepay/2026.json";
 import { BRANCHES, BranchId, Track, START_GRADES } from "@/data/promotion/timing";
@@ -33,31 +34,27 @@ function fileResponse(body: string | Uint8Array, contentType: string, filename: 
 }
 
 function isISODate(s: unknown): s is string {
-  return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const date = new Date(`${s}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === s;
 }
 
 // Reject oversized bodies before parsing (cheap DoS guard on a compute route).
 const MAX_BODY_BYTES = 32 * 1024;
 
 export async function POST(req: NextRequest) {
-  const contentLength = Number(req.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
-    return NextResponse.json({ error: "Request body too large" }, { status: 413 });
+  const parsed = await readExportRequest(req, MAX_BODY_BYTES);
+  if (parsed.error) return parsed.error;
+  const input = parsed.body;
+  if (!validFields(input, { strings: ["branch", "track", "startGrade", "accessionDate", "todayISO", "format"], numbers: ["contractYears"] })
+    || (input.format !== undefined && !["csv", "txt", "pdf"].includes(String(input.format)))
+    || (input.track !== undefined && !["officer", "enlisted"].includes(String(input.track)))) {
+    return NextResponse.json({ error: "Invalid export fields" }, { status: 400 });
   }
-
-  let body: Payload;
-  try {
-    const raw = await req.text();
-    if (raw.length > MAX_BODY_BYTES) {
-      return NextResponse.json({ error: "Request body too large" }, { status: 413 });
-    }
-    body = JSON.parse(raw) as Payload;
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
+  const body = input as unknown as Payload;
 
   const branch = body.branch as BranchId;
-  if (!branch || !(branch in BRANCHES)) {
+  if (!branch || !Object.hasOwn(BRANCHES, branch)) {
     return NextResponse.json({ error: "Invalid branch" }, { status: 400 });
   }
   const track: Track = body.track === "officer" ? "officer" : "enlisted";
@@ -76,6 +73,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid contract length" }, { status: 400 });
   }
 
+  if (body.todayISO !== undefined && !isISODate(body.todayISO)) {
+    return NextResponse.json({ error: "Invalid current date" }, { status: 400 });
+  }
   const todayISO = isISODate(body.todayISO)
     ? body.todayISO
     : new Date().toISOString().slice(0, 10);

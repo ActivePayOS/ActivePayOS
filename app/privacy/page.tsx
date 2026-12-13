@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ClearDeviceData from "@/components/ClearDeviceData";
 import Link from "next/link";
 
 export const metadata: Metadata = {
@@ -26,7 +27,7 @@ const privacySections = [
   },
   {
     title: "Budget Builder runs in your browser",
-    text: "The Budget Builder and its Sankey diagram run entirely on your device. The income and expense numbers you enter there are used to draw the chart locally and are never sent to our servers. If you choose \"Save to this device,\" the budget is stored only in your own browser (local storage) and can be cleared at any time.",
+    text: "The Budget Builder and its Sankey diagram run entirely on your device. The income and expense numbers you enter there are used to draw the chart locally and are never sent to our servers. Your budget auto-saves in this browser and can be cleared at any time.",
   },
   {
     title: "Image exports are local",
@@ -38,11 +39,11 @@ const privacySections = [
   },
   {
     title: "No accounts, no database",
-    text: "ActivePayOS has no user accounts and no database. There is nothing to sign up for, and nothing you enter is stored on our servers. If you choose \"Save to this device\" in a tool, that data lives only in your own browser's local storage.",
+    text: "ActivePayOS has no user accounts and no database. There is nothing to sign up for, and nothing you enter is stored on our servers. Pay inputs, budgets, projection reports, and toolkit checklist progress are saved automatically in your browser so you can move between tools.",
   },
   {
     title: "No analytics, no ads, no tracking",
-    text: "ActivePayOS currently uses no analytics, no advertising, and no tracking cookies. The only thing stored in your browser is your theme preference and anything you explicitly save to your device. Our hosting provider keeps standard web server logs of page requests (like every website), but calculator inputs are not part of page URLs and do not appear in them. If analytics are ever added, this page will be updated first to say exactly what is collected.",
+    text: "ActivePayOS currently uses no analytics, no advertising, and no tracking cookies. Your browser stores your theme preference, calculator inputs, budgets, projection reports, and checklist progress. Planning data auto-saves locally and can be cleared below. Our hosting provider keeps standard web server logs of page requests (like every website), but calculator inputs are not part of page URLs and do not appear in them. If analytics are ever added, this page will be updated first to say exactly what is collected.",
   },
   {
     title: "Official sources still control",
@@ -81,8 +82,8 @@ export default function PrivacyPage() {
           <p className="mt-2 text-sm leading-6 text-gray-700">
             Every calculator on this site — pay, BAH, budget, housing, PCS, and
             promotion timeline — runs entirely on your device. Your pay grade,
-            dependent status, ZIP code, and budget numbers are never sent to our
-            servers, stored, or logged. The single exception is the optional
+            dependent status, ZIP code, and budget numbers stay on your device
+            and auto-save in this browser as you work. The single exception is the optional
             file exports (budget spreadsheet/PDF, timeline downloads, and the Wealth Projector Excel model), which
             send your inputs to the server once to build the file you download
             and discard them immediately. We have no
@@ -118,6 +119,12 @@ export default function PrivacyPage() {
             </p>
           </div>
         ))}
+      </section>
+
+      <section className="rounded-3xl border bg-gray-50 p-6 md:p-8">
+        <h2 className="text-lg font-semibold">Saved planning data</h2>
+        <p className="mt-2 text-sm text-gray-600">Clear this browser?s pay inputs, budgets, projection reports, and checklist progress. Your theme preference is kept.</p>
+        <ClearDeviceData />
       </section>
 
       <section className="rounded-3xl border bg-gray-50 p-6 md:p-8">

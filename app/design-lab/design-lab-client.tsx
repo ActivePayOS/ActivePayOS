@@ -318,7 +318,7 @@ function GuidedVariant() {
       q: "Who are you?",
       a: `${D.branch} ${D.grade}, ${D.yos} years in`,
       detail:
-        "Rank and time in service pick the row in the DFAS pay table. Branch only changes which special pays we offer and the promotion schedule.",
+        "Rank and time in service pick the row in the DFAS pay table. Branch changes which special pays are listed. Future promotions are not inferred.",
     },
     {
       q: "Where are you stationed?",

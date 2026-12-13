@@ -1,3 +1,4 @@
+import { csvCell as cell } from "./csv-cell";
 // lib/export/timeline-csv.ts
 // Flat CSV of the promotion + milestone timeline. Leads with a SUMMARY block
 // (path, contract end, final pay) so the conclusions come before the events.
@@ -16,15 +17,7 @@ const KIND_LABEL: Record<EventKind, string> = {
   today: "Today",
 };
 
-function cell(value: string | number): string {
-  let s = String(value);
-  // Neutralize spreadsheet formula injection (leading = + - @ / tab / CR),
-  // leaving plain numbers alone. See lib/export/csv.ts for rationale.
-  if (/^[=+\-@\t\r]/.test(s) && !/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(s)) {
-    s = `'${s}`;
-  }
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
+
 function row(cells: Array<string | number>): string {
   return cells.map(cell).join(",");
 }
@@ -51,9 +44,9 @@ export function generateTimelineCsv(
   lines.push(row(["Start grade", result.startGrade]));
   lines.push(row([inputs.track === "officer" ? "Date commissioned" : "Date entered service", inputs.accessionDate]));
   lines.push(row(["Current obligation (years)", inputs.contractYears]));
-  lines.push(row(["20-year scenario final grade", result.finalGrade]));
+  lines.push(row(["Entered grade (held constant)", result.finalGrade]));
   lines.push(row(["Generated", generatedOn]));
-  lines.push(row(["Assumptions", "Planning estimate; strongest for enlisted planning. Officer mode is a broad commissioned-service sketch."]));
+  lines.push(row(["Assumptions", "Published pay-table scenario; no future promotions or annual pay raises are assumed."]));
 
   lines.push("");
   lines.push(

@@ -1,3 +1,4 @@
+import { csvCell } from "./csv-cell";
 // lib/export/budget-summary.ts
 // Minimalist budget exports (CSV / TXT) plus a combined Pay + Budget report.
 // Pure string builders — generated entirely in the browser so the Budget
@@ -22,17 +23,7 @@ export type BudgetExport = {
 
 // -------------------------------------------------------------------- CSV ---
 
-function csvCell(value: string | number): string {
-  let s = String(value);
-  // Neutralize spreadsheet formula injection (mirrors lib/export/csv.ts).
-  if (/^[=+\-@\t\r]/.test(s) && !/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(s)) {
-    s = `'${s}`;
-  }
-  if (/[",\n]/.test(s)) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
-}
+
 
 function row(cells: Array<string | number>): string {
   return cells.map(csvCell).join(",");

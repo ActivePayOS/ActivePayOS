@@ -12,6 +12,25 @@ import basepay2026 from "@/data/basepay/2026.json";
 
 const ds = basepay2026 as unknown as BasePayDataset;
 
+describe("Abilene temporary BAH increase", () => {
+  // DTMO May 13, 2026 notice: TX270, May 16 through December 31 only.
+  it("keeps the January table and applies the dated increase inclusively", () => {
+    expect(getBahLookup("76443", "E-5", true, "2026-05-15").rate).toBe(1554);
+    expect(getBahLookup("76443", "E-5", true, "2026-05-16").rate).toBe(1872);
+    expect(getBahLookup("76443", "E-5", false, "2026-12-31").rate).toBe(1545);
+    const expired = getBahLookup("76443", "E-5", true, "2027-01-01");
+    expect(expired.temporaryAdjustment).toBeUndefined();
+    expect(expired.rate).toBe(1554); // baseline 2026 table, not a claimed 2027 rate
+  });
+  it("keeps other locations unchanged and applies the published senior-officer tier", () => {
+    expect(getBahLookup("22003", "E-5", true, "2026-05-15").rate)
+      .toBe(getBahLookup("22003", "E-5", true, "2026-05-16").rate);
+    const lookup = getBahLookup("76443", "O-10", true, "2026-12-06");
+    expect(lookup.rate).toBe(3282);
+    expect(lookup.temporaryAdjustment?.expirationDate).toBe("2026-12-31");
+  });
+});
+
 describe("basePayFor (2026 DFAS tables)", () => {
   it("returns the '2 or less' column below 2 YOS", () => {
     expect(basePayFor(ds, "E-5", 0)).toBe(3342.9);
@@ -51,8 +70,8 @@ describe("basePayFor (2026 DFAS tables)", () => {
   });
 
   it("uses the E-1 under-4-months rate only when service months are supplied", () => {
-    expect(basePayFor(ds, "E-1", 0, 0)).toBe(2226);
-    expect(basePayFor(ds, "E-1", 0.25, 3)).toBe(2226);
+    expect(basePayFor(ds, "E-1", 0, 0)).toBe(2225.7);
+    expect(basePayFor(ds, "E-1", 0.25, 3)).toBe(2225.7);
     // Month 4 of service switches to the standard E-1 rate.
     expect(basePayFor(ds, "E-1", 1 / 3, 4)).toBe(2407.2);
     // Without service months, behavior is unchanged: standard column.

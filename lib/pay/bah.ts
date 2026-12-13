@@ -1,6 +1,7 @@
 import withRates from "@/data/bah/normalized/2026.with.json";
 import withoutRates from "@/data/bah/normalized/2026.without.json";
 import zipMha from "@/data/bah/normalized/2026.zipmha.json";
+import abileneIncrease from "@/data/bah/2026-temporary-abilene.json";
 
 type PayGrade =
   | "O-1" | "O-2" | "O-3" | "O-4" | "O-5" | "O-6" | "O-7" | "O-8" | "O-9" | "O-10"
@@ -36,6 +37,7 @@ function gradeForBahTable(grade: PayGrade): PayGrade {
 }
 
 export type BahLookupResult = {
+  temporaryAdjustment?: { effectiveDate: string; expirationDate: string; source: string };
   rate: number | null;
   mha: string | null;
   normalizedZip: string | null;
@@ -51,7 +53,8 @@ export type BahLookupResult = {
 export function getBahLookup(
   zipInput: string,
   grade: PayGrade,
-  withDependents: boolean
+  withDependents: boolean,
+  asOf: string = new Date().toISOString().slice(0, 10)
 ): BahLookupResult {
   const normalizedZip = normalizeZip(zipInput);
   if (!normalizedZip) {
@@ -93,7 +96,14 @@ export function getBahLookup(
     };
   }
 
-  const rate = record?.rates?.[gradeForBahTable(grade)];
+  const temporaryAdjustment = mha === abileneIncrease.mha
+    && asOf >= abileneIncrease.effectiveDate && asOf <= abileneIncrease.expirationDate
+    ? { effectiveDate: abileneIncrease.effectiveDate, expirationDate: abileneIncrease.expirationDate, source: abileneIncrease.source }
+    : undefined;
+  const rates = temporaryAdjustment
+    ? (withDependents ? abileneIncrease.with : abileneIncrease.without)
+    : record.rates;
+  const rate = (rates as Partial<Record<PayGrade, number>>)[gradeForBahTable(grade)];
   if (typeof rate !== "number") {
     return {
       rate: null,
@@ -108,6 +118,7 @@ export function getBahLookup(
     mha,
     normalizedZip,
     status: "ok",
+    ...(temporaryAdjustment ? { temporaryAdjustment } : {}),
   };
 }
 

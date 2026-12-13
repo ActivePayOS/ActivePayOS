@@ -1,3 +1,4 @@
+import { readExportRequest, validFields, isRecord } from "@/lib/export/request";
 import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { addDataBars, addTradeSpaceSheet, type LiveTradeSpaceRefs } from "@/lib/export/xlsx";
@@ -86,13 +87,27 @@ const NEUTRAL_TAX_RATE_PCT = 22;
 
 /** Shape-check the optional report payload before the engine touches it. */
 function asProjectionExport(x: unknown): ProjectionExport | null {
-  if (!x || typeof x !== "object") return null;
-  const candidate = x as Partial<ProjectionExport>;
-  if (!candidate.scenario || typeof candidate.scenario !== "object") return null;
-  if (!Array.isArray(candidate.years)) return null;
-  if (!candidate.totals || typeof candidate.totals !== "object") return null;
-  if (!Array.isArray(candidate.promotions)) return null;
-  return candidate as ProjectionExport;
+  if (!isRecord(x) || !isRecord(x.scenario) || !isRecord(x.totals)) return null;
+  const fields = (value: unknown, strings: string[], numbers: string[], booleans: string[] = []) =>
+    isRecord(value) && strings.every(key => typeof value[key] === "string")
+      && numbers.every(key => typeof value[key] === "number" && Number.isFinite(value[key]))
+      && booleans.every(key => typeof value[key] === "boolean");
+  if (!fields(x, ["generatedOn"], [])) return null;
+  if (!fields(x.scenario, ["branchLabel", "track", "grade"],
+    ["yos", "currentAge", "serviceYears", "projectionYears", "endYear", "tspPct", "tspReturnPct", "invReturnPct", "savApyPct", "inflationPct", "payRaisePct"],
+    ["brs", "modelPromotions"])) return null;
+  if (!validFields(x.scenario, { numbers: ["payTableYear", "iraMonthly", "iraUntilAge", "iraReturnPct", "k401Monthly", "k401UntilAge", "k401ReturnPct"], strings: ["k401Type"] })) return null;
+  if (!fields(x.totals, [], ["final", "finalReal", "contributed", "growth", "agencyMatch"])) return null;
+  if (!validFields(x.totals, { numbers: ["employeeTsp"] })) return null;
+  for (const key of ["atSeparation", "separationYear"]) {
+    if (x.totals[key] !== null && (typeof x.totals[key] !== "number" || !Number.isFinite(x.totals[key]))) return null;
+  }
+  if (!Array.isArray(x.years) || x.years.length > 71 || !x.years.every(y => fields(y, ["grade"],
+    ["year", "age", "basePayMonthly", "tsp", "ira", "k401", "invest", "savings", "total", "realTotal"], ["serving"]))) return null;
+  if (!Array.isArray(x.promotions) || x.promotions.length > 71 || !x.promotions.every(p => fields(p, ["grade"], ["year"], ["competitive"]))) return null;
+  if (x.pension !== undefined && !fields(x.pension, ["note"], ["multiplierPct", "serviceYearsTotal", "high3MonthlyBase", "monthlyPension"])) return null;
+  if (x.rothTradeoff !== undefined && !fields(x.rothTradeoff, ["winner"], ["monthlyContribution", "yearsContributing", "yearsToWithdrawal", "annualReturnPct", "taxRateNowPct", "taxRateAtWithdrawalPct", "preTaxBalance", "taxPaidUpFront", "deferredTaxBill", "rothAfterTax", "tradAfterTax", "advantage"])) return null;
+  return x as unknown as ProjectionExport;
 }
 
 function decodeChartPng(x: unknown): Uint8Array | undefined {
@@ -288,17 +303,21 @@ function styleHeaderRow(ws: ExcelJS.Worksheet, row = 1) {
 }
 
 export async function POST(req: NextRequest) {
-  const lengthHeader = req.headers.get("content-length");
-  if (lengthHeader && Number(lengthHeader) > MAX_BODY_BYTES) {
-    return NextResponse.json({ error: "Payload too large" }, { status: 413 });
+  const parsed = await readExportRequest(req, MAX_BODY_BYTES);
+  if (parsed.error) return parsed.error;
+  const payload = parsed.body;
+  const groups: Record<string, string[]> = {
+    balances: ["tsp", "ira", "invest", "savings"],
+    returnsPct: ["tsp", "ira", "k401", "invest", "savings"],
+    monthly: ["tspTotal", "iraServing", "iraAfter", "iraUntilAge", "k401After", "k401UntilAge", "invServing", "invAfter", "savServing", "savAfter"],
+  };
+  if (!validFields(payload, { strings: ["grade"], numbers: ["startYear", "currentAge", "serviceYears", "projectionYears", "longTermYears", "inflationPct"] })
+    || Object.entries(groups).some(([key, numbers]) => payload[key] !== undefined && (!isRecord(payload[key]) || !validFields(payload[key], { numbers })))
+    || (payload.chartPngBase64 !== undefined && typeof payload.chartPngBase64 !== "string")
+    || (payload.projection !== undefined && !asProjectionExport(payload.projection))) {
+    return NextResponse.json({ error: "Invalid export fields" }, { status: 400 });
   }
-
-  let raw: LiveModelPayload;
-  try {
-    raw = (await req.json()) as LiveModelPayload;
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
-  }
+  const raw = payload as unknown as LiveModelPayload;
 
   const baseYears = clamp(Math.round(num(raw.projectionYears, 20)), 1, 70);
   const p = {
@@ -418,7 +437,7 @@ export async function POST(req: NextRequest) {
     "updates instantly — in Excel, Google Sheets, or LibreOffice.",
     "",
     "How it differs from the website's projection:",
-    "- The site grows your TSP contribution as promotions raise your base pay;",
+    "- The site applies published longevity steps to your entered grade;",
     "  this workbook holds the monthly TSP amount flat unless you edit it.",
     "- The site compounds monthly; this workbook compounds yearly, so totals",
     "  will differ slightly.",
@@ -486,6 +505,7 @@ export async function POST(req: NextRequest) {
   row += 1;
 
   title("Timeline");
+  a.getCell(row - 1, 3).value = "Starts January 1 with zero prior YTD contributions. Published pay and limits held constant; not a remaining-year payroll forecast.";
   const rAge = input("Current age", p.currentAge, "Ages the projection rows.", "0");
   const rServe = input("Years still serving", p.serviceYears, "While serving, the while-serving contribution amounts apply.", "0.0");
   row += 1;
@@ -500,7 +520,7 @@ export async function POST(req: NextRequest) {
   row += 1;
 
   title("Monthly contributions ($)");
-  const rTspMo = input("TSP while serving (you + agency)", p.monthly.tspTotal, "The site grows this with promotions; here it stays flat unless you edit it.");
+  const rTspMo = input("TSP while serving (you + agency)", p.monthly.tspTotal, "The site uses published longevity steps; here it stays flat unless you edit it.");
   const rIraServ = input("IRA while serving", p.monthly.iraServing, "");
   const rIraAfter = input("IRA after service", p.monthly.iraAfter, "");
   const rIraUntil = input("IRA contributions until age", p.monthly.iraUntilAge, "", "0");
@@ -525,9 +545,10 @@ export async function POST(req: NextRequest) {
   // payload cannot carry, asked for rather than invented.
   const pension = analysis?.retirement?.pension ?? null;
   const seedHigh3 = pension?.high3.monthlyBase ?? report?.pension?.high3MonthlyBase ?? 0;
-  const seedYos = report ? Math.max(REGULAR_RETIREMENT_YEARS, report.scenario.yos + report.scenario.serviceYears) : REGULAR_RETIREMENT_YEARS;
-  const seedMultiplier = RETIREMENT_MULTIPLIER_PCT[report?.scenario.brs === false ? "high3" : "brs"];
-  const seedRetireAge = pension?.startAge ?? p.currentAge + Math.round(p.serviceYears);
+  const retirementConfirmed = report?.scenario.retirementInputsConfirmed === true;
+  const seedYos = retirementConfirmed && report ? report.scenario.yos + report.scenario.serviceYears : 0;
+  const seedMultiplier = retirementConfirmed ? RETIREMENT_MULTIPLIER_PCT[report?.scenario.brs === false ? "high3" : "brs"] : 0;
+  const seedRetireAge = retirementConfirmed ? pension?.startAge ?? p.currentAge + Math.round(p.serviceYears) : 0;
   const seedRoth = report?.rothTradeoff;
 
   title("Trade space — military retirement");

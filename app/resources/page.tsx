@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { stateTaxContexts, stateTaxReferenceLinks } from "@/data/state-tax-context";
+import { resources } from "@/data/toolkits/resources";
 
 export const metadata: Metadata = {
   title: "Resources & Official Links",
@@ -15,7 +16,7 @@ const linkGroups = [
       { label: "DFAS Pay Tables", href: "https://www.dfas.mil/MilitaryMembers/payentitlements/Pay-Tables/" },
       { label: "DFAS Pay Info", href: "https://www.dfas.mil/" },
       { label: "myPay", href: "https://mypay.dfas.mil/" },
-      { label: "Official BAH Info", href: "https://militarypay.defense.gov/PAY/Allowances/bah.aspx" },
+      resources.bah,
       { label: "Official Allowances Info", href: "https://militarypay.defense.gov/Pay-and-Allowances/Allowances/" },
     ],
   },
@@ -46,11 +47,17 @@ const linkGroups = [
     links: [
       { label: "IRS Military Tax Information", href: "https://www.irs.gov/individuals/military" },
       ...stateTaxReferenceLinks,
-      { label: "SCRA Website", href: "https://scra.dmdc.osd.mil/scra/" },
+      resources.scra,
       { label: "Military OneSource", href: "https://www.militaryonesource.mil/" },
       { label: "Federal Student Aid", href: "https://studentaid.gov/" },
       { label: "PSLF Info", href: "https://studentaid.gov/manage-loans/forgiveness-cancellation/public-service" },
+      resources.repayment,
+      resources.counseling,
     ],
+  },
+  {
+    title: "Marriage and Household Changes",
+    links: [resources.idCard, resources.marriageHealth, resources.insurance, resources.marriageTax, resources.withholding, resources.legal],
   },
 ];
 

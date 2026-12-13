@@ -1,3 +1,4 @@
+import { csvCell } from "./csv-cell";
 // lib/export/projection.ts
 // Wealth Projector exports (CSV / TXT). Pure string builders — generated
 // entirely in the browser, mirroring lib/export/budget-summary.ts.
@@ -105,6 +106,8 @@ export type ProjectionExport = {
     inflationPct: number;
     payRaisePct: number;
     modelPromotions: boolean;
+    /** Confirmed retirement system and creditable active service; never inferred from BRS matching. */
+    retirementInputsConfirmed?: boolean;
   };
   /**
    * Which optional accounts are switched ON in the tool (mirrors the
@@ -169,16 +172,7 @@ export function activeColumns(p: ProjectionExport): {
 
 // -------------------------------------------------------------------- CSV ---
 
-function csvCell(value: string | number): string {
-  let s = String(value);
-  if (/^[=+\-@\t\r]/.test(s) && !/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(s)) {
-    s = `'${s}`;
-  }
-  if (/[",\n]/.test(s)) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
-}
+
 
 function row(cells: Array<string | number>): string {
   return cells.map(csvCell).join(",");

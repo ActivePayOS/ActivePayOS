@@ -14,6 +14,7 @@ export const EXPORT_GLOSSARY: Record<string, string> = {
   "base pay":
     "Your taxable military salary, set by the DFAS pay table for your grade and years of service.",
   bah: "Basic Allowance for Housing - a tax-free housing allowance set by your duty ZIP and whether you have dependents.",
+  oha: "Overseas Housing Allowance - housing reimbursement and utilities for an overseas duty station, entered from DTMO or your LES.",
   bas: "Basic Allowance for Subsistence - a tax-free food allowance; it does not change with family size.",
   "other income": "Special pays and other recurring monthly income you entered.",
   "total pay": "Base pay plus allowances - gross monthly pay before taxes and deductions.",

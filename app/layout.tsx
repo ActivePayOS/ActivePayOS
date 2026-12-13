@@ -60,9 +60,9 @@ export default function RootLayout({
         <div className="mx-auto max-w-6xl px-6 xl:max-w-7xl 2xl:max-w-[88rem]">
           <SiteHeader />
 
-          <div className="pb-16 pt-8">{children}</div>
+          <div className="page-content pb-16 pt-8 md:pt-10">{children}</div>
 
-          <footer className="border-t py-8 text-xs text-gray-500">
+          <footer className="site-footer border-t py-10 text-xs text-gray-500">
             <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <div className="text-sm font-semibold text-gray-700">ActivePayOS</div>

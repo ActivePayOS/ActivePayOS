@@ -13,6 +13,7 @@ export const metadata: Metadata = {
 export default function Home() {
   return (
     <div className="space-y-6">
+      <PayClient initialYear={LATEST_VERIFIED_PAY_YEAR} payYears={PAY_YEAR_REGISTRY} />
       <a
         href={GITHUB_REPO}
         target="_blank"
@@ -22,7 +23,7 @@ export default function Home() {
         <strong>ActivePayOS is open source and community-driven.</strong> We are looking for
         collaborators to build this alongside us — contribute or share feedback on GitHub →
       </a>
-      <PayClient initialYear={LATEST_VERIFIED_PAY_YEAR} payYears={PAY_YEAR_REGISTRY} />
+
     </div>
   );
 }

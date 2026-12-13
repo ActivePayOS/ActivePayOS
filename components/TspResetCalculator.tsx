@@ -1,5 +1,7 @@
 "use client";
 
+import { contributionStatus } from "@/lib/pay/contribution-status";
+
 // "Over-contributed to TSP?" — the mid-year reset.
 //
 // Someone told they should run 47% to max the year, who has been running 60%
@@ -63,6 +65,8 @@ export default function TspResetCalculator({
   );
 
   const canSuggest = result.monthsRemaining > 0 && pay > 0 && !result.alreadyAtLimit;
+
+  if (!open && contributionStatus(monthlyBasePay * currentPct * 12, result.limit) !== "over") return null;
 
   if (!open) {
     return (

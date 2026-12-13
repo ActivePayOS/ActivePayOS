@@ -32,6 +32,25 @@ function request(body: unknown): NextRequest {
 }
 
 describe("POST /api/export-budget (xlsx)", () => {
+  it("preserves overseas location, OHA labels, and allowance totals", async () => {
+    const payload = { ...PAYLOAD, stationMode: "oconus", locationLabel: "Okinawa, Japan", zip: "", format: "xlsx" };
+    const res = await POST(request(payload));
+    expect(res.status).toBe(200);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await res.arrayBuffer());
+    const summary = JSON.stringify(wb.getWorksheet("Summary")!.getSheetValues());
+    expect(summary).toContain("Okinawa, Japan");
+    expect(summary).toContain("OHA (housing allowance)");
+    expect(summary).toContain("Tax-free allowances (OHA + BAS)");
+    expect(summary).toContain("$2,965.00/mo");
+    expect(String(wb.getWorksheet("Start Here")!.getCell("B8").value)).toBe("Okinawa, Japan");
+    const csv = await POST(request({ ...payload, format: "csv" }));
+    const text = await csv.text();
+    expect(text).toContain("Okinawa, Japan");
+    expect(text).toContain("OHA (housing allowance)");
+    expect(text).toContain("$2,965.00/mo");
+  });
+
   it("keeps the invalid-ZIP contract", async () => {
     const res = await POST(request({ ...PAYLOAD, zip: "invalid", format: "csv" }));
     expect(res.status).toBe(400);

@@ -6,6 +6,8 @@ export default defineConfig({
   // runs the browser specs.
   testMatch: "*.spec.ts",
   fullyParallel: true,
+  // Each browser test launches its own browser; avoid resource contention on laptops.
+  workers: 2,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",

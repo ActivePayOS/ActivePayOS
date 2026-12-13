@@ -43,7 +43,7 @@ export function generateTimelineTxt(
     ["Start grade", result.startGrade],
     [inputs.track === "officer" ? "Date commissioned" : "Date entered service", inputs.accessionDate],
     ["Current obligation", `${inputs.contractYears} years`],
-    ["20-year scenario final grade", result.finalGrade],
+    ["Entered grade (held constant)", result.finalGrade],
     ["Generated", generatedOn],
   ];
   const w = Math.max(...ctx.map(([k]) => k.length)) + 2;
@@ -71,7 +71,7 @@ export function generateTimelineTxt(
 
   out.push("* = planning estimate (board/exam-driven or rule-of-thumb timing).");
   out.push("");
-  out.push(`Promotion timing source: ${result.source.label}`);
+  out.push(`Personnel guidance: ${result.source.label}`);
   out.push(`  ${result.source.url}`);
   out.push("");
   out.push("Not an official Department of War / Department of Defense (DoD), DFAS, VA, or branch promotion document.");

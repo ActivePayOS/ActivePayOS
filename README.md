@@ -81,7 +81,7 @@ The repository is public and **open source** so anyone can inspect the source, v
 
 ## Privacy
 
-All calculators run entirely in the browser — pay grade, dependent status, ZIP code, and budget inputs are never stored or logged. The only server round trip is the optional file export (budget spreadsheet/PDF and timeline downloads), which uses your inputs in memory to generate the file and discards them. There are no accounts, no database, no analytics, and no ads. See the [Privacy page](https://activepayos.com/privacy).
+Calculators run in the browser. Pay inputs, budgets, projection reports, and checklist progress auto-save locally so you can move between tools. Clear saved planning data on the [Privacy page](https://activepayos.com/privacy). Optional server-generated exports send the required inputs once to build the download in memory. There are no accounts, no database, no analytics, and no ads.
 
 ## Security
 

@@ -18,8 +18,9 @@ export type OverviewItem = { label: string; value: string; explanation: string }
 // ------------------------------------------------------------------- pay ---
 
 export function payOverview(summary: PaySummary): OverviewItem[] {
+  const housingLabel = summary.lines.some(line => /^oha\b/i.test(line.label)) ? "OHA" : "BAH";
   const allowances = summary.lines
-    .filter((l) => /^ba[hs]\b/i.test(l.label))
+    .filter((l) => /^(ba[hs]|oha)\b/i.test(l.label))
     .reduce((a, l) => a + l.monthly, 0);
   return [
     {
@@ -37,18 +38,18 @@ export function payOverview(summary: PaySummary): OverviewItem[] {
     ...(allowances > 0
       ? [
           {
-            label: "Tax-free allowances (BAH + BAS)",
+            label: `Tax-free allowances (${housingLabel} + BAS)`,
             value: `${formatUsd(allowances)}/mo`,
             explanation:
-              "BAH and BAS are allowances, not taxable wages - they are not subject to federal income tax.",
+              `${housingLabel} and BAS are allowances, not taxable wages - they are not subject to federal income tax.`,
           },
         ]
       : []),
     {
       label: "Scenario",
-      value: `${summary.grade} - ${summary.yosLabel} YOS - ${summary.year}`,
+      value: `${summary.grade} - ${summary.yosLabel} YOS - ${summary.year} - ${summary.location}`,
       explanation:
-        "Grade and years of service set base pay in the DFAS table; the duty ZIP and dependency status set BAH.",
+        housingLabel === "OHA" ? "Grade and years of service set base pay; overseas housing uses the OHA amount you entered." : "Grade and years of service set base pay in the DFAS table; the duty ZIP and dependency status set BAH.",
     },
   ];
 }
@@ -189,7 +190,7 @@ export function timelineOverview(result: TimelineResult, inputs: TimelineInputs)
       label: "Projected path",
       value: `${result.branchLabel}: ${result.startGrade} -> ${result.finalGrade}`,
       explanation:
-        "Start grade to the final grade a typical 20-year career reaches on this branch's promotion timing - board/exam-driven steps are not guaranteed.",
+        "Entered grade is held constant. No future promotions are assumed.",
     },
     {
       label: "Contract end (ETS / EAOS)",
@@ -199,17 +200,17 @@ export function timelineOverview(result: TimelineResult, inputs: TimelineInputs)
     ...(lastPaid && lastPaid.monthlyBasePay != null
       ? [
           {
-            label: `Final base pay (20-yr scenario${lastPaid.grade ? `, ${lastPaid.grade}` : ""})`,
+            label: `Published base pay at service entry${lastPaid.grade ? `, ${lastPaid.grade}` : ""}`,
             value: `${formatUsd(lastPaid.monthlyBasePay)}/mo`,
             explanation:
-              "Monthly base pay at the final projected grade, in today's pay-table dollars - allowances (BAH/BAS) come on top.",
+              "Entry-grade rate from the selected pay table, not historical pay or a forecast of future pay.",
           },
         ]
       : []),
     {
-      label: "20-year retirement eligibility",
+      label: "20-year service anniversary",
       value: result.retirementDateISO,
-      explanation: "Twenty years of service - the earliest date a military retirement pension can start.",
+      explanation: "Calendar anniversary only. Confirm retirement eligibility and creditable active service with personnel.",
     },
   ];
 }

@@ -27,7 +27,7 @@ describe("generateTimelineCsv", () => {
     expect(csv.indexOf("SUMMARY")).toBeLessThan(csv.indexOf("Field,Value"));
     expect(csv).toContain("Projected path");
     expect(csv).toContain("Contract end (ETS / EAOS),2028-01-01");
-    expect(csv).toContain("Final base pay (20-yr scenario");
+    expect(csv).toContain("Published base pay at service entry");
     expect(csv).toContain("What it means");
   });
 

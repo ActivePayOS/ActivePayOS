@@ -197,9 +197,9 @@ export async function generateTimelinePdf(
   y -= 6;
   page.drawLine({ start: { x: M, y }, end: { x: RIGHT, y }, thickness: 0.5, color: LINE });
   y -= 16;
-  page.drawText("*  Planning estimate; strongest for enlisted planning. Officer mode is a broad sketch.", { x: M, y, size: 8, font: f.reg, color: MUTED });
+  page.drawText("*  Constant-grade scenario; future promotions and pay raises are not assumed.", { x: M, y, size: 8, font: f.reg, color: MUTED });
   y -= 13;
-  page.drawText(`Promotion timing source: ${result.source.label}`, { x: M, y, size: 8, font: f.reg, color: MUTED });
+  page.drawText(`Personnel guidance: ${result.source.label}`, { x: M, y, size: 8, font: f.reg, color: MUTED });
   y -= 11;
   page.drawText(result.source.url, { x: M, y, size: 8, font: f.reg, color: KIND_COLOR["gi-bill"] });
 

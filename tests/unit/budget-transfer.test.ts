@@ -1,10 +1,12 @@
 // Tests for the Pay Calculator → Budget Builder transfer bridge.
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildBudgetFromTransfer,
   loadTransfer,
   saveTransfer,
+  clearTransfer,
+  loadPayReport,
   type PayTransfer,
 } from "@/lib/budget/transfer";
 
@@ -43,20 +45,28 @@ const TRANSFER: PayTransfer = {
 };
 
 describe("buildBudgetFromTransfer", () => {
-  it("combined mode yields a single rounded gross income row", () => {
+  it("keeps the same gross and deduction totals in both transfer modes", () => {
+    for (const mode of ["combined", "bysource"] as const) {
+      const rows = buildBudgetFromTransfer(TRANSFER, mode);
+      expect(rows.income.reduce((sum, row) => sum + row.amount, 0)).toBeCloseTo(TRANSFER.grossMonthly, 2);
+      const deductions = rows.expenses.filter(row => ["t-exp-federal", "t-exp-state", "t-exp-fica", "t-exp-tsp", "t-exp-sgli"].includes(row.id));
+      expect(TRANSFER.grossMonthly - deductions.reduce((sum, row) => sum + row.amount, 0)).toBeCloseTo(TRANSFER.takeHomeMonthly, 2);
+    }
+  });
+  it("combined mode yields a single precise gross income row", () => {
     const { income } = buildBudgetFromTransfer(TRANSFER, "combined");
     expect(income).toEqual([
-      { id: "t-inc-gross", label: "Military pay (gross)", amount: 8542 },
+      { id: "t-inc-gross", label: "Military pay (gross)", amount: 8542.25 },
     ]);
   });
 
   it("bysource mode breaks out base/BAH/BAS and positive special pays", () => {
     const { income } = buildBudgetFromTransfer(TRANSFER, "bysource");
     expect(income.map((r) => [r.label, r.amount])).toEqual([
-      ["Base Pay", 4300],
+      ["Base Pay", 4299.9],
       ["BAH", 3615],
-      ["BAS", 477],
-      ["Flight pay", 150],
+      ["BAS", 476.95],
+      ["Flight pay", 150.4],
     ]);
   });
 
@@ -64,7 +74,7 @@ describe("buildBudgetFromTransfer", () => {
     const { expenses } = buildBudgetFromTransfer(TRANSFER, "combined");
     const byLabel = Object.fromEntries(expenses.map((r) => [r.label, r.amount]));
     expect(byLabel["Housing"]).toBe(3615);
-    expect(byLabel["Groceries"]).toBe(477);
+    expect(byLabel["Groceries"]).toBe(476.95);
   });
 
   it("labels overseas housing as OHA and carries COLA as its own income", () => {
@@ -127,6 +137,42 @@ describe("buildBudgetFromTransfer", () => {
     };
     const { income } = buildBudgetFromTransfer(weird, "combined");
     expect(income[0].amount).toBe(0);
+  });
+});
+
+describe("durable pay report", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function browserStorage() {
+    const data = new Map<string, string>();
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => data.set(key, value),
+      removeItem: (key: string) => data.delete(key),
+    });
+    return data;
+  }
+
+  it("retains pay for reports after consuming the budget import, without reimporting", () => {
+    browserStorage();
+    expect(saveTransfer(TRANSFER)).toBe(true);
+    clearTransfer();
+    expect(loadTransfer()).toBeNull();
+    expect(loadPayReport()).toEqual(TRANSFER);
+  });
+
+  it("migrates a pre-existing pending transfer when consumed", () => {
+    const data = browserStorage();
+    data.set("activepayos:pay-transfer:v1", JSON.stringify(TRANSFER));
+    clearTransfer();
+    expect(loadPayReport()).toEqual(TRANSFER);
+  });
+
+  it("ignores malformed saved reports", () => {
+    const data = browserStorage();
+    data.set("activepayos:pay-report:v1", JSON.stringify({ ...TRANSFER, income: { base: 4000 } }));
+    expect(loadPayReport()).toBeNull();
   });
 });
 

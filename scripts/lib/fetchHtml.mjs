@@ -4,8 +4,11 @@ export async function fetchHtmlWithFallback(urls) {
 
   for (const url of urls) {
     try {
+      const official = (u) => { const x = new URL(u); return x.protocol === "https:" && /\.(gov|mil)$/.test(x.hostname); };
+      if (!official(url)) throw new Error("Only government sources are allowed");
       const res = await fetch(url, {
         redirect: "follow",
+        signal: AbortSignal.timeout(20000),
         headers: {
           "User-Agent":
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
@@ -20,13 +23,14 @@ export async function fetchHtmlWithFallback(urls) {
         throw new Error(`HTTP ${res.status} ${res.statusText}`);
       }
 
+      if (!official(res.url)) throw new Error("Redirect left government source");
       const html = await res.text();
 
       if (html.length < 5000) {
         throw new Error("HTML too short - likely blocked or error page");
       }
 
-      return { html, sourceUrl: url };
+      return { html, sourceUrl: res.url };
     } catch (err) {
       console.warn(`[fetchHtml] Failed ${url}: ${err.message}`);
       lastErr = err;

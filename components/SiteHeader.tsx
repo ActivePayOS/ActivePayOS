@@ -23,7 +23,7 @@ const PLAN_GROUP: NavLink[] = [
   {
     href: "/toolkits/promotion-timeline",
     label: "Career Timeline",
-    description: "Promotions, ETS, and pay milestones over a career",
+    description: "Service anniversaries, commitment dates, and published pay",
   },
   {
     href: "/housing",
@@ -102,14 +102,14 @@ export default function SiteHeader() {
   const planActive = PLAN_GROUP.some((l) => isActive(l.href));
 
   return (
-    <header className="sticky top-0 z-40 -mx-6 border-b bg-white px-6 shadow-sm">
+    <header className="site-header sticky top-0 z-40 -mx-6 border-b px-6">
       <div className="flex items-center justify-between gap-4 py-3">
         <BrandLogo />
 
         {/* Desktop ribbon */}
         <nav className="hidden items-center gap-1 text-sm font-medium lg:flex" aria-label="Primary">
           {PRIMARY.map((l) => (
-            <Link key={l.href} href={l.href} className={desktopLinkCls(isActive(l.href))}>
+            <Link key={l.href} href={l.href} aria-current={isActive(l.href) ? "page" : undefined} className={desktopLinkCls(isActive(l.href))}>
               {l.label}
             </Link>
           ))}
@@ -159,7 +159,7 @@ export default function SiteHeader() {
           </div>
 
           {SECONDARY.map((l) => (
-            <Link key={l.href} href={l.href} className={desktopLinkCls(isActive(l.href))}>
+            <Link key={l.href} href={l.href} aria-current={isActive(l.href) ? "page" : undefined} className={desktopLinkCls(isActive(l.href))}>
               {l.label}
             </Link>
           ))}

@@ -62,7 +62,7 @@ export function FieldRow({
           <span className="min-w-0">{label}</span>
           {tip ? <InfoDot text={tip} /> : null}
         </span>
-        <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+        <span className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
           {control}
         </span>
       </div>

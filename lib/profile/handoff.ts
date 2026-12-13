@@ -13,7 +13,7 @@ import type { ProjectionExport } from "@/lib/export/projection";
 
 export const PAY_SNAPSHOT_KEY = "activepayos:pay-snapshot:v1";
 export const BUDGET_KEY = "activepayos:budget:v1";
-export const PROJECTION_SNAPSHOT_KEY = "activepayos:projection-snapshot:v1";
+export const PROJECTION_SNAPSHOT_KEY = "activepayos:projection-snapshot:v2";
 
 export type PaySnapshot = {
   v: 1;
@@ -65,15 +65,16 @@ export function mapPayGrade(payGrade: string): { grade: string; track: Track } |
   const g = (payGrade || "").trim();
   if (g === "E-1 <4mo") return { grade: "E-1", track: "enlisted" };
   if (/^E-[1-9]$/.test(g)) return { grade: g, track: "enlisted" };
-  // Prior-enlisted officer grades pay differently but promote as officers.
+  // Preserve the explicitly selected prior-enlisted pay row.
   const oe = g.match(/^O-([1-3])E$/);
-  if (oe) return { grade: `O-${oe[1]}`, track: "officer" };
+  if (oe) return { grade: g, track: "officer" };
   if (/^O-([1-9]|10)$/.test(g)) {
-    // The projector models O-1..O-6; clamp flag/general grades to O-6.
-    const n = Math.min(6, Number(g.split("-")[1]));
+    // Preserve the published pay grade; never downgrade a handoff.
+    const n = Number(g.split("-")[1]);
     return { grade: `O-${n}`, track: "officer" };
   }
-  return null; // W-*, Cadet, anything unknown
+  if (/^W-[1-5]$/.test(g)) return { grade: g, track: "officer" };
+  return null; // Cadet or unsupported grade
 }
 
 function isSnapshot(x: unknown): x is PaySnapshot {
@@ -82,9 +83,12 @@ function isSnapshot(x: unknown): x is PaySnapshot {
   return (
     s.v === 1 &&
     typeof s.grade === "string" &&
+    mapPayGrade(s.grade)?.grade === s.grade &&
+    mapPayGrade(s.grade)?.track === s.track &&
+    (s.branch === undefined || Object.values(BRANCH_MAP).includes(s.branch)) &&
     (s.track === "enlisted" || s.track === "officer") &&
-    typeof s.yos === "number" &&
-    typeof s.tspPct === "number"
+    typeof s.yos === "number" && Number.isFinite(s.yos) && s.yos >= 0 && s.yos <= 60 &&
+    typeof s.tspPct === "number" && Number.isFinite(s.tspPct) && s.tspPct >= 0 && s.tspPct <= 1
   );
 }
 

@@ -39,25 +39,26 @@ function getHousingRating(housingPctOfBah: number) {
 }
 
 export default function AffordabilityClient() {
-  const [grade, setGrade] = useState<PayGrade>("O-1");
+  const [entered, setEntered] = useState<Record<string, boolean>>({});
+  const [grade, setGrade] = useState<PayGrade | "">("");
   const [zip, setZip] = useState("");
   const [dependents, setDependents] = useState(false);
 
-  const [rent, setRent] = useState(3200);
-  const [utilities, setUtilities] = useState(200);
+  const [rent, setRent] = useState(0);
+  const [utilities, setUtilities] = useState(0);
   const [parking, setParking] = useState(0);
-  const [rentersInsurance, setRentersInsurance] = useState(20);
-  const [commute, setCommute] = useState(100);
+  const [rentersInsurance, setRentersInsurance] = useState(0);
+  const [commute, setCommute] = useState(0);
   const [otherHousing, setOtherHousing] = useState(0);
 
-  const bah = useMemo(() => getBahRate(zip, grade, dependents), [zip, grade, dependents]);
+  const bah = useMemo(() => grade ? getBahRate(zip, grade, dependents) : null, [zip, grade, dependents]);
 
   const bahError = useMemo(() => {
-    if (!zip || zip.trim().length === 0) return null;
+    if (!grade || zip.trim().length !== 5) return null;
     return bah === null
-      ? "BAH data unavailable for this ZIP. Try a nearby ZIP."
+      ? "No published BAH rate found. Verify your authorized duty ZIP and pay grade."
       : null;
-  }, [zip, bah]);
+  }, [zip, bah, grade]);
 
   const totalHousingCost =
     rent + utilities + parking + rentersInsurance + commute + otherHousing;
@@ -74,6 +75,8 @@ export default function AffordabilityClient() {
     { label: "Commute / Transit", value: commute },
     { label: "Other Housing Costs", value: otherHousing },
   ];
+
+  const ready = grade !== "" && bah !== null && ["rent", "utilities", "parking", "rentersInsurance", "commute", "otherHousing"].every(key => entered[key]) && [rent, utilities, parking, rentersInsurance, commute, otherHousing].every(value => value >= 0);
 
   return (
     <main className="mx-auto max-w-6xl space-y-8 p-6 md:p-10">
@@ -94,12 +97,13 @@ export default function AffordabilityClient() {
 
           <div className="mt-6 grid gap-4">
             <div>
-              <label className="block text-sm font-medium">Pay Grade</label>
-              <select
-                className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
+              <label htmlFor="pay-grade" className="block text-sm font-medium">Pay Grade</label>
+              <select id="pay-grade"
+                className="field mt-1 w-full rounded-xl border px-3 py-2"
                 value={grade}
                 onChange={(e) => setGrade(e.target.value as PayGrade)}
               >
+                <option value="">Select confirmed grade</option>
                 {[
                   "O-1","O-2","O-3","O-4","O-5","O-6","O-7","O-8","O-9","O-10",
                   "O-1E","O-2E","O-3E",
@@ -115,9 +119,9 @@ export default function AffordabilityClient() {
 
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium">Duty ZIP</label>
-                <input
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
+                <label htmlFor="duty-zip" className="block text-sm font-medium">Duty ZIP</label>
+              <input id="duty-zip"
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
                   value={zip}
                   onChange={(e) => setZip(e.target.value)}
                   placeholder="02139"
@@ -142,64 +146,64 @@ export default function AffordabilityClient() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium">Monthly Rent</label>
-              <input
+              <label htmlFor="monthly-rent" className="block text-sm font-medium">Monthly Rent</label>
+              <input id="monthly-rent"
                 type="number"
-                className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                value={rent}
-                onChange={(e) => setRent(Number(e.target.value) || 0)}
+                className="field mt-1 w-full rounded-xl border px-3 py-2"
+                value={entered.rent ? rent : ""}
+                onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setRent(value); setEntered(previous => ({ ...previous, rent: e.target.value !== "" })); }}
               />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium">Utilities</label>
-                <input
+                <label htmlFor="utilities" className="block text-sm font-medium">Utilities</label>
+              <input id="utilities"
                   type="number"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={utilities}
-                  onChange={(e) => setUtilities(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.utilities ? utilities : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setUtilities(value); setEntered(previous => ({ ...previous, utilities: e.target.value !== "" })); }}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium">Parking</label>
-                <input
+                <label htmlFor="parking" className="block text-sm font-medium">Parking</label>
+              <input id="parking"
                   type="number"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={parking}
-                  onChange={(e) => setParking(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.parking ? parking : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setParking(value); setEntered(previous => ({ ...previous, parking: e.target.value !== "" })); }}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium">Renter&apos;s Insurance</label>
-                <input
+                <label htmlFor="renter-apos-s-insurance" className="block text-sm font-medium">Renter&apos;s Insurance</label>
+              <input id="renter-apos-s-insurance"
                   type="number"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={rentersInsurance}
-                  onChange={(e) => setRentersInsurance(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.rentersInsurance ? rentersInsurance : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setRentersInsurance(value); setEntered(previous => ({ ...previous, rentersInsurance: e.target.value !== "" })); }}
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium">Commute / Transit</label>
-                <input
+                <label htmlFor="commute-transit" className="block text-sm font-medium">Commute / Transit</label>
+              <input id="commute-transit"
                   type="number"
-                  className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                  value={commute}
-                  onChange={(e) => setCommute(Number(e.target.value) || 0)}
+                  className="field mt-1 w-full rounded-xl border px-3 py-2"
+                  value={entered.commute ? commute : ""}
+                  onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setCommute(value); setEntered(previous => ({ ...previous, commute: e.target.value !== "" })); }}
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium">Other Monthly Housing Costs</label>
-              <input
+              <label htmlFor="other-monthly-housing-costs" className="block text-sm font-medium">Other Monthly Housing Costs</label>
+              <input id="other-monthly-housing-costs"
                 type="number"
-                className="mt-1 w-full rounded-xl border bg-white px-3 py-2"
-                value={otherHousing}
-                onChange={(e) => setOtherHousing(Number(e.target.value) || 0)}
+                className="field mt-1 w-full rounded-xl border px-3 py-2"
+                value={entered.otherHousing ? otherHousing : ""}
+                onChange={(e) => { const value = Number(e.target.value); if (!Number.isFinite(value)) return; setOtherHousing(value); setEntered(previous => ({ ...previous, otherHousing: e.target.value !== "" })); }}
               />
               <p className="mt-1 text-xs text-gray-500">
                 Example: storage, pet rent, amenity fee, or furniture rental.
@@ -208,7 +212,8 @@ export default function AffordabilityClient() {
           </div>
         </section>
 
-        <section className="rounded-3xl border bg-white p-6 md:p-8 shadow-sm">
+        {!ready && <section className="rounded-3xl border bg-white p-6 text-sm text-gray-600">Enter all scenario amounts to see a comparison. Enter zero for costs that do not apply.</section>}
+        <section hidden={!ready} className="rounded-3xl border bg-white p-6 md:p-8 shadow-sm">
           <h2 className="text-lg font-semibold">Results</h2>
           <p className="mt-1 text-sm text-gray-600">
             A simple housing affordability snapshot based on your BAH.

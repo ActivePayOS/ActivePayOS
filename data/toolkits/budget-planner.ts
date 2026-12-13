@@ -1,49 +1,94 @@
 import type { Toolkit } from "./types";
+import { resources } from "./resources";
 
 export const budgetPlanner: Toolkit = {
-  slug: "budget-planner",
-  title: "Budget Planner",
-  subtitle:
-    "Build a clean monthly plan using your Base Pay, BAH, and BAS. Export your sheet in one click.",
-  sections: [
+  "slug": "budget-planner",
+  "title": "Build Your Budget",
+  "subtitle": "Turn your paycheck into a monthly plan, then check that it works with the money actually reaching your account.",
+  "sections": [
     {
-      type: "checklist",
-      title: "How to Use It",
-      items: [
-        "Go to Pay Calculator and enter your details.",
-        'Click "Download Budget Sheet (.xlsx)".',
-        "Only edit the blue cells-everything else updates automatically.",
-        'Use the "Start Here" targets to set housing/food/savings baselines.',
-      ],
+      "type": "checklist",
+      "id": "gather",
+      "title": "1. Gather your numbers",
+      "items": [
+        {
+          "id": "income",
+          "text": "Collect a recent LES and account deposits",
+          "detail": "List take-home pay and other reliable household income. Separate temporary pays or one-time reimbursements from recurring income.",
+          "links": [
+            resources.myPay,
+            resources.les
+          ]
+        },
+        {
+          "id": "spending",
+          "text": "List bills, debts, and irregular expenses",
+          "detail": "Include utilities, insurance, subscriptions, minimum loan payments, and annual or occasional costs divided into monthly amounts. Choose a realistic savings target."
+        }
+      ]
     },
     {
-      type: "checklist",
-      title: "Rules That Keep You Safe",
-      items: [
-        "Housing (rent + utilities) should generally fit inside your BAH target.",
-        "Make savings automatic (small is fine-consistency wins).",
-        "If you have high-interest debt, prioritize it before upgrades.",
-        "Re-run the Pay Calculator whenever rank/YOS/ZIP changes.",
-      ],
+      "type": "checklist",
+      "id": "build",
+      "title": "2. Build the plan",
+      "items": [
+        {
+          "id": "transfer",
+          "text": "Estimate military pay and send it to Budget",
+          "detail": "Enter grade, service, location, housing status, and deductions in Pay Calculator, then use Send to Budget. Confirm the imported amounts against your LES.",
+          "links": [
+            resources.pay
+          ]
+        },
+        {
+          "id": "balance",
+          "text": "Allocate income without counting deductions twice",
+          "detail": "In Budget Builder, review imported pay, deductions, and spending rows before adding household income or bills. Check that TSP, taxes, and insurance already deducted from pay are not charged a second time.",
+          "links": [
+            resources.budget
+          ]
+        },
+        {
+          "id": "adjust",
+          "text": "Make room for the month you actually expect",
+          "detail": "Fund essentials and required payments, then reserve money for irregular expenses and savings. If the plan is short, adjust flexible spending or commitments before relying on a credit card."
+        }
+      ]
     },
     {
-      type: "actions",
-      title: "ActivePayOS Actions",
-      actions: [
-        { label: "Budget Builder", href: "/budget", note: "Build a budget and see it as a Sankey — no Excel needed" },
-        { label: "Pay Calculator", href: "/pay", note: "Download the Excel export from here" },
-        { label: "Toolkits Home", href: "/toolkits", note: "Pick a life-stage plan" },
-      ],
+      "type": "checklist",
+      "id": "use",
+      "title": "3. Put it into practice",
+      "items": [
+        {
+          "id": "automate",
+          "text": "Match payments and transfers to paydays",
+          "detail": "A balanced monthly total can still leave you short before payday. Keep a checking cushion and review due dates."
+        },
+        {
+          "id": "export",
+          "text": "Save a copy and review it with your household",
+          "detail": "Use the Budget Builder's export controls for a shareable copy. Check the exported totals against the plan you built. Your saved browser plan stays on this device.",
+          "links": [
+            resources.budget
+          ]
+        }
+      ]
     },
     {
-      type: "actions",
-      title: "Official Links",
-      actions: [{ label: "DFAS (Pay Info)", href: "https://www.dfas.mil/" }],
-    },
-    {
-      type: "text",
-      title: "New: Budget Builder",
-      text: "You can now build a budget right inside ActivePayOS — no Excel needed — and see your income and spending as an exportable Sankey diagram. It runs entirely in your browser. Open the Budget Builder above. Coming next: paycheck split planning.",
-    },
-  ],
+      "type": "checklist",
+      "id": "review",
+      "title": "4. Review after a full month",
+      "items": [
+        {
+          "id": "actuals",
+          "text": "Compare the plan with actual transactions",
+          "detail": "Update categories that were unrealistic and account for upcoming bills. Repeat after marriage, PCS, promotion, or changes in household income.",
+          "links": [
+            resources.counseling
+          ]
+        }
+      ]
+    }
+  ]
 };

@@ -11,27 +11,27 @@ const lifeStage = [
   {
     href: "/toolkits/just-commissioned",
     title: "Just Commissioned",
-    desc: "First paycheck, TSP setup, and your first 90-day financial plan.",
+    desc: "Prepare for your first duty station, check your LES, and set up saving habits.",
   },
   {
     href: "/toolkits/junior-enlisted",
-    title: "Junior Enlisted",
-    desc: "Barracks vs apartment, savings starter plan, and avoiding common traps.",
+    title: "Your First Duty Station",
+    desc: "For junior enlisted members: confirm housing, plan your paycheck, and build a cash buffer.",
   },
   {
     href: "/toolkits/just-married",
-    title: "Just Married",
-    desc: "BAH changes, Tricare basics, combined budgeting, and tax filing impacts.",
+    title: "Getting Married",
+    desc: "Before and after the wedding: household money, DEERS, TRICARE, pay, and beneficiaries.",
   },
   {
     href: "/toolkits/first-pcs",
     title: "First PCS",
-    desc: "DLA, per diem, moving options, and housing decisions at the new station.",
+    desc: "Work from orders to reimbursement, with moving costs and housing planned along the way.",
   },
   {
     href: "/toolkits/deployment",
     title: "Deployment",
-    desc: "Pre-deployment money setup, SCRA checklist, and savings strategy.",
+    desc: "Prepare bills and account access, check benefits, and plan for your return.",
   },
 ];
 
@@ -39,27 +39,27 @@ const tools = [
   {
     href: "/toolkits/budget-planner",
     title: "Budget Planner",
-    desc: "Export-ready budget plan powered by Base Pay + BAH + BAS.",
+    desc: "Turn your LES and household expenses into a monthly plan you can use and export.",
   },
   {
     href: "/toolkits/retirement-tsp",
     title: "TSP & Retirement",
-    desc: "Contribution strategy, Roth vs Traditional, and long-term projections.",
+    desc: "Set payroll contributions, choose investments, and check matching and beneficiaries.",
   },
   {
     href: "/toolkits/wealth-projector",
     title: "Wealth Projector",
-    desc: "Project TSP, investments, and savings across your service commitment — with the BRS match and real fund performance.",
+    desc: "Project TSP, investments, and savings across your service commitment — with user-entered investment scenarios.",
   },
   {
     href: "/toolkits/promotion-timeline",
     title: "Career Milestone Planner",
-    desc: "Build an enlisted-first planning scenario for promotions, GI Bill, ETS, retirement, and pay over time.",
+    desc: "Calculate service milestones and compare published pay at your entered grade.",
   },
   {
     href: "/toolkits/student-loans",
     title: "Student Loans",
-    desc: "PSLF, repayment options, and payoff vs invest decision support.",
+    desc: "Identify loans, check military benefits and PSLF, then compare repayment options.",
   },
 ];
 
@@ -69,7 +69,8 @@ export default function ToolkitsPage() {
       <header className="rounded-3xl border bg-white p-8 shadow-sm">
         <h1 className="text-3xl font-semibold tracking-tight">ActivePayOS Toolkits</h1>
         <p className="mt-2 text-sm text-gray-600">
-          Built for junior service members. Education + calculators, all in one place.
+          Start with what is changing in your life. Follow the steps in order, use the official
+          resources when you need them, and build a plan with our calculators.
         </p>
 
         <div className="mt-6 flex flex-wrap gap-3">
@@ -95,7 +96,7 @@ export default function ToolkitsPage() {
       </header>
 
       <section>
-        <h2 className="text-lg font-semibold">Life Stage</h2>
+        <h2 className="text-lg font-semibold">What is changing?</h2>
         <div className="mt-4 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {lifeStage.map((x) => (
             <Link
@@ -114,7 +115,7 @@ export default function ToolkitsPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold">Financial Tools</h2>
+        <h2 className="text-lg font-semibold">Build your financial plan</h2>
         <div className="mt-4 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {tools.map((x) => (
             <Link

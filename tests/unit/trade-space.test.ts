@@ -89,6 +89,7 @@ function makeExport(over: {
   return {
     generatedOn: "2026-08-17",
     scenario: {
+      retirementInputsConfirmed: true,
       branchLabel: "Army",
       track: "enlisted",
       grade: "E-6",
@@ -585,3 +586,11 @@ describe("graceful degradation", () => {
   });
 });
 
+
+it("does not infer retirement eligibility or system from a matching checkbox", () => {
+  const p = makeExport({});
+  delete p.scenario.retirementInputsConfirmed;
+  const result = analyzeTradeSpace(p);
+  expect(result.retirement).toBeNull();
+  expect(result.stayVsLeave).toBeNull();
+});

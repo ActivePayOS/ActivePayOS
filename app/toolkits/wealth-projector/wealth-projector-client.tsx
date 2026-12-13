@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useWealthDraftState } from "@/lib/profile/wealth-draft";
 import { fmtUSD0 } from "@/lib/sankey/model";
 import {
   DEFAULT_FUND_ALLOCATION,
@@ -15,12 +16,10 @@ import {
   TSP_LIMIT_SENTENCE,
   TSP_LIMIT_SUMMARY,
   TSP_MAX_EARLY_WARNING,
-  TSP_TYPICAL_EXPENSE_RATIO_PCT,
   type FundAllocation,
   type TspFundKey,
 } from "@/lib/pay/tsp";
 import {
-  DEFAULT_IRA_EXPENSE_RATIO_PCT,
   IRA_CONTRIBUTION_LIMIT_2026,
   IRA_FEE_DISCLAIMER,
   IRA_LIMIT_HINT,
@@ -92,7 +91,7 @@ import Explain from "@/components/Explain";
 import InfoDot from "@/components/InfoDot";
 import HoverHint from "@/components/HoverHint";
 import TspResetCalculator from "@/components/TspResetCalculator";
-import { loadPaySnapshot, saveProjectionSnapshot } from "@/lib/profile/handoff";
+import { loadPaySnapshot, saveProjectionSnapshot, PROJECTION_SNAPSHOT_KEY } from "@/lib/profile/handoff";
 import { getBahLookup } from "@/lib/pay/bah";
 import {
   generateProjectionCsv,
@@ -145,12 +144,12 @@ const PERF = fundPerformance as unknown as FundPerf;
 const FUND_KEYS = TSP_FUNDS.map((f) => f.key);
 
 const ENLISTED_GRADES = ["E-1", "E-2", "E-3", "E-4", "E-5", "E-6", "E-7", "E-8", "E-9"];
-const OFFICER_GRADES = ["O-1", "O-2", "O-3", "O-4", "O-5", "O-6"];
+const OFFICER_GRADES = ["O-1", "O-2", "O-3", "O-4", "O-5", "O-6", "O-7", "O-8", "O-9", "O-10", "O-1E", "O-2E", "O-3E", "W-1", "W-2", "W-3", "W-4", "W-5"];
 
 // Post-service pay has to start somewhere or the civilian 401(k) silently
 // contributes nothing. This is an openly-labelled assumption, not a forecast —
 // the salary input starts here and the member changes it to their own number.
-const DEFAULT_CIVILIAN_SALARY = 80000;
+const DEFAULT_CIVILIAN_SALARY = 0;
 
 // Month names for the TSP pacing warning — the pacing engine returns a 1-based
 // calendar month.
@@ -226,15 +225,6 @@ function tigBasisLine(entry: OfficerTigEntry, branch: BranchId, branchLabel: str
 // The commissioned-service field's helper copy. Long on purpose: it is the one
 // place the three clocks (pay, promotion, and the academy time that counts for
 // neither) get told apart.
-const COMMISSIONED_TIP =
-  "Promotion timing runs from your commissioning date, so this is the clock the promotion " +
-  "ladder is read against.\n\nPAY is different: base pay uses your TOTAL years of service, " +
-  "prior enlisted time included. That time raises your pay column but never back-dates your " +
-  "date of rank, so it cannot speed up an officer promotion.\n\nService academy time " +
-  "(USAFA / USMA / USNA) counts toward neither clock (10 U.S.C. 971(b)) — leave it out of " +
-  "both boxes.\n\nCommissioned straight from college, ROTC, or OTS with no prior service? " +
-  "Leave this equal to your years of service.";
-
 const TIG_TIP =
   "Officer promotions pin after a set time in grade, counted from your date of rank. " +
   "10 U.S.C. 619(a)(1) sets the minimum a service may never go below; a Service Secretary " +
@@ -345,46 +335,46 @@ export default function WealthProjectorClient({
     () => Object.keys(payYears).map(Number).sort((a, b) => b - a),
     [payYears]
   );
-  const [payYear, setPayYear] = useState(() =>
+  const [payYear, setPayYear] = useWealthDraftState("payYear", () =>
     paySnap?.payYear && payYears[paySnap.payYear] ? paySnap.payYear : initialPayYear
   );
   const basepay = payYears[payYear] ?? payYears[availablePayYears[0]];
 
   // ---- Career (pre-filled from the Pay Calculator's snapshot when present) ----
-  const [branch, setBranch] = useState<BranchId>(() => paySnap?.branch ?? "army");
-  const [track, setTrack] = useState<Track>(() => paySnap?.track ?? "enlisted");
-  const [grade, setGrade] = useState(() => paySnap?.grade ?? "E-4");
-  const [yosNow, setYosNow] = useState(() => paySnap?.yos ?? 4);
+  const [branch, setBranch] = useWealthDraftState<BranchId>("branch", () => paySnap?.branch ?? "army");
+  const [track, setTrack] = useWealthDraftState<Track>("track", () => paySnap?.track ?? "enlisted");
+  const [grade, setGrade] = useWealthDraftState("grade", () => paySnap?.grade ?? "");
+  const [yosNow, setYosNow] = useWealthDraftState("yosNow", () => paySnap?.yos ?? 0);
   // Years since commissioning. null = "not set", which follows years of service
   // — the right answer for everyone who has only ever been an officer, and the
   // behaviour this tool had before the field existed.
-  const [commYearsInput, setCommYearsInput] = useState<number | null>(null);
+  const [commYearsInput, setCommYearsInput] = useWealthDraftState<number | null>("commYearsInput", null);
   // Per-grade officer time-in-grade overrides, in months ({ "O-2": 18 }). Empty
   // until the member disagrees with the published figure.
   const [tigOverrides, setTigOverrides] = useState<Record<string, number>>({});
-  const [modelPromotions, setModelPromotions] = useState(true);
-  const [payRaisePct, setPayRaisePct] = useState(2.0);
+  const modelPromotions = false;
+  const payRaisePct = 0;
 
   // ---- Service window & projection horizon (independent) ----
-  const [currentAge, setCurrentAge] = useState(22);
-  const [serviceYears, setServiceYears] = useState(5);
-  const [horizonMode, setHorizonMode] = useState<HorizonMode>("age");
-  const [targetAge, setTargetAge] = useState(60);
-  const [inflationPct, setInflationPct] = useState(PERF.otherAssets.inflationPct);
+  const [currentAge, setCurrentAge] = useWealthDraftState("currentAge", 0);
+  const [serviceYears, setServiceYears] = useWealthDraftState("serviceYears", -1);
+  const [horizonMode, setHorizonMode] = useWealthDraftState<HorizonMode>("horizonMode", "age");
+  const [targetAge, setTargetAge] = useWealthDraftState("targetAge", 60);
+  const [inflationPct, setInflationPct] = useWealthDraftState("inflationPct", 0);
 
   // ---- TSP ----
   const [prefill] = useState(loadBudgetPrefill);
-  const [tspBalance, setTspBalance] = useState(5000);
-  const [contribPct, setContribPct] = useState(
-    () => paySnap?.tspPct ?? prefill.tspPct ?? 0.05
+  const [tspBalance, setTspBalance] = useWealthDraftState("tspBalance", 0);
+  const [contribPct, setContribPct] = useWealthDraftState("contribPct",
+    () => paySnap?.tspPct ?? prefill.tspPct ?? 0
   );
-  const [brs, setBrs] = useState(true);
-  const [alloc, setAlloc] = useState<FundAllocation>(
+  const [brs, setBrs] = useWealthDraftState("brs", false);
+  const [alloc, setAlloc] = useWealthDraftState<FundAllocation>("alloc",
     () => prefill.fundAlloc ?? DEFAULT_FUND_ALLOCATION
   );
-  const [preset, setPreset] = useState<ReturnPreset>("longRun");
-  const [customReturns, setCustomReturns] = useState<Record<TspFundKey, number>>(() =>
-    Object.fromEntries(FUND_KEYS.map((k) => [k, PERF.funds[k].longRunPct])) as Record<
+  const [preset, setPreset] = useWealthDraftState<ReturnPreset>("preset", "custom");
+  const [customReturns, setCustomReturns] = useWealthDraftState<Record<TspFundKey, number>>("customReturns", () =>
+    Object.fromEntries(FUND_KEYS.map((k) => [k, 0])) as Record<
       TspFundKey,
       number
     >
@@ -392,28 +382,28 @@ export default function WealthProjectorClient({
   const [showTspDetail, setShowTspDetail] = useState(false);
   // TSP fund management fees (expense ratio, % per year) — most members never
   // see these because they're netted out of share prices. Editable + explained.
-  const [tspFeePct, setTspFeePct] = useState(TSP_TYPICAL_EXPENSE_RATIO_PCT);
+  const [tspFeePct, setTspFeePct] = useWealthDraftState("tspFeePct", 0);
   const [showTspFees, setShowTspFees] = useState(false);
 
   // ---- Civilian IRA: contributions can continue after separation until a
   // chosen age; return is net of an editable expense-ratio/fee drag. ----
-  const [iraBalance, setIraBalance] = useState(0);
-  const [iraMonthly, setIraMonthly] = useState(() => prefill.iraMonthly ?? 0);
-  const [iraMonthlyAfter, setIraMonthlyAfter] = useState(() => prefill.iraMonthly ?? 0);
-  const [iraUntilAge, setIraUntilAge] = useState(65);
-  const [iraReturnPct, setIraReturnPct] = useState(PERF.otherAssets.sp500LongRunPct);
-  const [iraFeePct, setIraFeePct] = useState(DEFAULT_IRA_EXPENSE_RATIO_PCT);
+  const [iraBalance, setIraBalance] = useWealthDraftState("iraBalance", 0);
+  const [iraMonthly, setIraMonthly] = useWealthDraftState("iraMonthly", () => prefill.iraMonthly ?? 0);
+  const [iraMonthlyAfter, setIraMonthlyAfter] = useWealthDraftState("iraMonthlyAfter", () => prefill.iraMonthly ?? 0);
+  const [iraUntilAge, setIraUntilAge] = useWealthDraftState("iraUntilAge", 65);
+  const [iraReturnPct, setIraReturnPct] = useWealthDraftState("iraReturnPct", 0);
+  const [iraFeePct, setIraFeePct] = useWealthDraftState("iraFeePct", 0);
 
   // ---- Post-military civilian career: assumed salary drives the 401(k)
   // (your % + employer match %), starting at separation. ----
   // Starts at the DEFAULT_CIVILIAN_SALARY assumption so the 401(k) models
   // something out of the box; clearing the field back to 0 means "not set".
-  const [civSalary, setCivSalary] = useState(DEFAULT_CIVILIAN_SALARY); // expected $/yr after service
-  const [k401Pct, setK401Pct] = useState(6);
-  const [k401MatchPct, setK401MatchPct] = useState(4);
-  const [k401Type, setK401Type] = useState<"traditional" | "roth">("traditional");
-  const [k401UntilAge, setK401UntilAge] = useState(65);
-  const [k401ReturnPct, setK401ReturnPct] = useState(PERF.otherAssets.sp500LongRunPct);
+  const [civSalary, setCivSalary] = useWealthDraftState("civSalary", DEFAULT_CIVILIAN_SALARY); // expected $/yr after service
+  const [k401Pct, setK401Pct] = useWealthDraftState("k401Pct", 0);
+  const [k401MatchPct, setK401MatchPct] = useWealthDraftState("k401MatchPct", 0);
+  const [k401Type, setK401Type] = useWealthDraftState<"traditional" | "roth">("k401Type", "traditional");
+  const [k401UntilAge, setK401UntilAge] = useWealthDraftState("k401UntilAge", 65);
+  const [k401ReturnPct, setK401ReturnPct] = useWealthDraftState("k401ReturnPct", 0);
   // Employee share honors the IRS elective-deferral limit (the Max button
   // targets it, and the engine enforces it); the employer match rides on top
   // uncapped — it doesn't count against the employee limit.
@@ -427,21 +417,21 @@ export default function WealthProjectorClient({
   // ---- Per-account switches: an off account collapses its box and is
   // excluded from the projection, charts, table, and reports. TSP stays —
   // it's the core of the tool. ----
-  const [iraOn, setIraOn] = useState(true);
-  const [k401On, setK401On] = useState(true);
-  const [invOn, setInvOn] = useState(true);
-  const [savOn, setSavOn] = useState(true);
+  const [iraOn, setIraOn] = useWealthDraftState("iraOn", true);
+  const [k401On, setK401On] = useWealthDraftState("k401On", true);
+  const [invOn, setInvOn] = useWealthDraftState("invOn", true);
+  const [savOn, setSavOn] = useWealthDraftState("savOn", true);
 
   // ---- Roth vs Traditional trade-space explorer ----
-  const [rothMonthlyOverride, setRothMonthlyOverride] = useState(0); // 0 → auto
-  const [rothRateNowPct, setRothRateNowPct] = useState(12);
-  const [rothRateLaterPct, setRothRateLaterPct] = useState(15);
+  const [rothMonthlyOverride, setRothMonthlyOverride] = useWealthDraftState("rothMonthlyOverride", 0); // 0 → auto
+  const [rothRateNowPct, setRothRateNowPct] = useWealthDraftState("rothRateNowPct", 0);
+  const [rothRateLaterPct, setRothRateLaterPct] = useWealthDraftState("rothRateLaterPct", 0);
 
   // ---- Next-PCS trade space: candidate duty stations vs. staying put ----
-  const [pcsYear, setPcsYear] = useState(1);
-  const [pcsCurrentZip, setPcsCurrentZip] = useState(() => paySnap?.zip ?? "");
-  const [pcsDeps, setPcsDeps] = useState(() => paySnap?.dependents ?? false);
-  const [pcsCandidates, setPcsCandidates] = useState<string[]>(["", "", ""]);
+  const [pcsYear, setPcsYear] = useWealthDraftState("pcsYear", 1);
+  const [pcsCurrentZip, setPcsCurrentZip] = useWealthDraftState("pcsCurrentZip", () => paySnap?.zip ?? "");
+  const [pcsDeps, setPcsDeps] = useWealthDraftState("pcsDeps", () => paySnap?.dependents ?? false);
+  const [pcsCandidates, setPcsCandidates] = useWealthDraftState<string[]>("pcsCandidates", ["", "", ""]);
   const currentStationIsOconus = paySnap?.stationMode === "oconus";
 
   // ---- "Use your budget" contribution assignments ----
@@ -451,14 +441,14 @@ export default function WealthProjectorClient({
   const [budgetNote, setBudgetNote] = useState<string | null>(null);
 
   // ---- Taxable investments & savings (during and after service) ----
-  const [invBalance, setInvBalance] = useState(1000);
-  const [invMonthly, setInvMonthly] = useState(100);
-  const [invMonthlyAfter, setInvMonthlyAfter] = useState(100);
-  const [invReturnPct, setInvReturnPct] = useState(PERF.otherAssets.sp500LongRunPct);
-  const [savBalance, setSavBalance] = useState(2000);
-  const [savMonthly, setSavMonthly] = useState(150);
-  const [savMonthlyAfter, setSavMonthlyAfter] = useState(150);
-  const [savApyPct, setSavApyPct] = useState(PERF.otherAssets.savingsApyPct);
+  const [invBalance, setInvBalance] = useWealthDraftState("invBalance", 0);
+  const [invMonthly, setInvMonthly] = useWealthDraftState("invMonthly", 0);
+  const [invMonthlyAfter, setInvMonthlyAfter] = useWealthDraftState("invMonthlyAfter", 0);
+  const [invReturnPct, setInvReturnPct] = useWealthDraftState("invReturnPct", 0);
+  const [savBalance, setSavBalance] = useWealthDraftState("savBalance", 0);
+  const [savMonthly, setSavMonthly] = useWealthDraftState("savMonthly", 0);
+  const [savMonthlyAfter, setSavMonthlyAfter] = useWealthDraftState("savMonthlyAfter", 0);
+  const [savApyPct, setSavApyPct] = useWealthDraftState("savApyPct", 0);
 
   // ---- "Tune this plan" baseline: the values the chart-side strip can move,
   // snapshotted on first mount (so prefilled numbers, not hardcoded ones, are
@@ -647,6 +637,7 @@ export default function WealthProjectorClient({
   );
 
   const projection = useMemo(() => projectCareerWealth(careerInput), [careerInput]);
+  const projectionInputsReady = grade !== "" && currentAge >= 17 && serviceYears >= 0 && !projection.payDataUnavailable;
 
   // The long-term analysis always carries the projection to at least age 65,
   // regardless of the on-screen horizon. Memoized here so the export numbers,
@@ -863,7 +854,7 @@ export default function WealthProjectorClient({
     return { moveYear, gradeAtPcs, current, monthsEarning, candidates };
   }, [pcsCurrentZip, pcsCandidates, pcsDeps, pcsYear, serviceYears, projectionYears, projection.years, grade, invReturnPct]);
 
-  const startYear = new Date().getFullYear();
+  const startYear = payYear;
   const endYear = startYear + projectionYears;
   const sepYear = startYear + serviceYears;
   const promotionsPreview = useMemo(
@@ -901,10 +892,9 @@ export default function WealthProjectorClient({
   // Prior enlisted service is the gap between the clocks; past 4 years it moves
   // base pay onto the O-1E/O-2E/O-3E row. The engine resolves both, so the
   // sidebar reads its answer rather than recomputing a second opinion.
-  const priorEnlistedMonths = projection.priorEnlistedMonths;
   const drawsERate = projection.drawsEnlistedOfficerRate;
-  const payRowNow = payRowForGrade(grade, priorEnlistedMonths);
-  const basePayNow = basePayFor(basepay, grade, yosEff, { priorEnlistedMonths });
+  const payRowNow = payRowForGrade(grade);
+  const basePayNow = basePayFor(basepay, grade, yosEff, { serviceMonths: yosEff * 12 });
   const employeeNow = Math.min(
     (basePayNow ?? 0) * contribPct,
     TSP_ELECTIVE_DEFERRAL_LIMIT_2026 / 12
@@ -956,27 +946,6 @@ export default function WealthProjectorClient({
     if (yearsAfter <= 0) return null;
     return sep.balances.tsp * Math.pow(1 + tspReturn, yearsAfter);
   }, [projection.atSeparation, projectionYears, tspReturn]);
-
-  // High-3 pension ballpark once the scenario reaches 20 total years: the
-  // multiplier (2.5%/yr legacy, 2.0%/yr BRS) x total years x final projected
-  // base pay as the high-3 proxy. Estimate only — real pensions average the
-  // highest 36 months of base pay and exact creditable service.
-  const pensionEstimate = useMemo(() => {
-    const serviceYearsTotal = Math.max(0, yosNow) + serviceYears;
-    if (serviceYears <= 0 || serviceYearsTotal < 20) return null;
-    const finalBasePay =
-      projection.payTimeline.length > 0
-        ? projection.payTimeline[projection.payTimeline.length - 1].basePayMonthly
-        : 0;
-    if (finalBasePay <= 0) return null;
-    const multiplierPct = brs ? 2.0 : 2.5;
-    return {
-      multiplierPct,
-      serviceYearsTotal,
-      high3MonthlyBase: finalBasePay,
-      monthlyPension: (multiplierPct / 100) * serviceYearsTotal * finalBasePay,
-    };
-  }, [projection.payTimeline, yosNow, serviceYears, brs]);
 
   const doubling = yearsToDouble(tspReturn);
   const allocTotal = FUND_KEYS.reduce((a, k) => a + (alloc[k] || 0), 0);
@@ -1137,6 +1106,7 @@ export default function WealthProjectorClient({
   const assignedTotals = applyAssignments(candidates, assignments);
 
   function buildProjectionExport(scope: "standard" | "longterm"): ProjectionExport {
+    if (!projectionInputsReady) throw new Error("No published pay rate for these inputs.");
     const branchLabel = BRANCH_OPTIONS.find((b) => b.value === branch)?.label ?? branch;
 
     // The long-term scope reuses the shared to-age-65 projection so the
@@ -1183,6 +1153,7 @@ export default function WealthProjectorClient({
         inflationPct,
         payRaisePct,
         modelPromotions,
+        retirementInputsConfirmed: false,
       },
       // Mirrors the on-screen table: switched-off accounts drop their columns.
       activeAccounts: { invest: invOn, savings: savOn },
@@ -1215,14 +1186,7 @@ export default function WealthProjectorClient({
         agencyMatch: proj.totals.agencyMatch,
         employeeTsp: proj.totals.employeeTsp,
       },
-      ...(pensionEstimate
-        ? {
-            pension: {
-              ...pensionEstimate,
-              note: "Estimate - uses your final projected base pay as the High-3 proxy. Actual pensions average the highest 36 months of base pay and exact creditable service; verify with DFAS.",
-            },
-          }
-        : {}),
+
       fees: {
         tspExpenseRatioPct: tspFeePct,
         iraExpenseRatioPct:
@@ -1282,6 +1246,10 @@ export default function WealthProjectorClient({
   });
   useEffect(() => {
     if (!mounted) return;
+    if (!projectionInputsReady) {
+      try { localStorage.removeItem(PROJECTION_SNAPSHOT_KEY); } catch { /* Optional browser storage. */ }
+      return;
+    }
     const t = window.setTimeout(() => {
       try {
         const build = buildExportRef.current;
@@ -1293,9 +1261,10 @@ export default function WealthProjectorClient({
     return () => window.clearTimeout(t);
     // Re-arm whenever anything the "standard" export reads has settled;
     // `projection` already folds in every career/account input.
-  }, [mounted, projection, rothTrade, invOn, savOn, k401Type, pensionEstimate]);
+  }, [mounted, projection, rothTrade, invOn, savOn, k401Type, projectionInputsReady]);
 
   function triggerDownload(body: BlobPart, mime: string, filename: string) {
+    if (projection.payDataUnavailable) return;
     const url = window.URL.createObjectURL(new Blob([body], { type: mime }));
     const a = document.createElement("a");
     a.href = url;
@@ -1561,22 +1530,19 @@ export default function WealthProjectorClient({
           <div>
             <h1 className="text-3xl font-semibold tracking-tight">Wealth Projector</h1>
             <p className="mt-2 max-w-2xl text-sm text-gray-600">
-              Decide how long you serve and how far you look: typical promotions drive your pay,
-              pay drives your TSP and match, and everything compounds to any age you pick — so you
-              can see exactly what your military years turn into.
+              Build a scenario using your confirmed pay grade, balances, and service plans. No future promotions or military pay raises are assumed.
             </p>
-            <p className="mt-2 max-w-2xl text-xs text-gray-500">
-              Educational planning estimate, not investment advice. Markets vary year to year;
-              past performance does not predict future returns.
-            </p>
+            <details className="mt-2 max-w-2xl text-xs text-gray-500"><summary className="cursor-pointer">Scenario timing and limits</summary><p className="mt-2">
+              Full-calendar-year scenario beginning January 1 of the selected pay-table year, with zero prior-year-to-date contributions. This is not a remaining-year payroll forecast. Enter your own returns and fees; future limits are held at published values.
+            </p></details>
             <HoverHint className="mt-1" />
           </div>
           <div className="flex shrink-0 flex-col items-end gap-2">
             <span
               className="w-fit shrink-0 rounded-full border bg-gray-50 px-3 py-1 text-xs font-medium text-gray-700"
-              title="Your numbers stay in your browser. Nothing is sent to a server."
+              title="Inputs save in this browser. Server-generated exports send the required report data to generate your download."
             >
-              🔒 Private — runs entirely in your browser
+              Inputs saved on this device
             </span>
             <span
               className="hidden items-center rounded-full border p-1 text-xs lg:inline-flex"
@@ -1610,6 +1576,21 @@ export default function WealthProjectorClient({
           </div>
         </div>
       </header>
+      <div className="text-xs text-gray-600">
+        Your inputs save on this device.
+        {mounted && paySnap && <button type="button" className="ml-3 underline" onClick={() => {
+          const latest = loadPaySnapshot();
+          if (!latest) { setBudgetNote("No supported pay profile is available. Enter and save your pay inputs first."); return; }
+          setBranch(latest.branch ?? branch); setTrack(latest.track); setGrade(latest.grade);
+          setYosNow(latest.yos); setContribPct(latest.tspPct);
+          if (latest.payYear && payYears[latest.payYear]) setPayYear(latest.payYear);
+          setPcsCurrentZip(latest.zip ?? ""); setPcsDeps(latest.dependents ?? false);
+          setCommYearsInput(null);
+          setBudgetNote("Updated career and TSP election from your saved pay profile. Your balances and other scenario inputs are preserved.");
+        }}>Use latest pay inputs</button>}
+        {mounted && !projectionInputsReady && <p className="mt-2 text-gray-600">Start with your age, service plans, and confirmed pay grade below to build a scenario.</p>}
+      </div>
+
 
       {!mounted ? (
         <div className="rounded-3xl border bg-white p-10 text-center text-sm text-gray-500 shadow-sm">
@@ -1653,6 +1634,7 @@ export default function WealthProjectorClient({
                   onChange={(v) => setCurrentAge(Math.max(17, Math.min(70, num(v, 22))))}
                   ariaLabel="Current age"
                 >
+                  <option value={0}>Select current age</option>
                   {Array.from({ length: 54 }, (_, i) => i + 17).map((a) => (
                     <option key={a} value={a}>
                       {a}
@@ -1667,9 +1649,14 @@ export default function WealthProjectorClient({
                   ariaLabel="Years more you'll serve"
                   title="How much longer you stay on active duty — your remaining contract, or the total you expect to serve. Military pay, TSP contributions, and the BRS match run only through this window."
                 >
+                  <option value={-1}>Select service plans</option>
                   {Array.from({ length: 31 }, (_, i) => (
                     <option key={i} value={i}>
-                      {i === 0 ? "0 — separating now" : i === 20 ? "20 — retirement eligible" : i}
+                      {i === 0
+                        ? "0 — separating now"
+                        : yosEff < 20 && i === Math.ceil(20 - yosEff)
+                          ? `${i} — 20 total years (confirm eligibility)`
+                          : i}
                     </option>
                   ))}
                 </SelectRow>
@@ -1745,7 +1732,7 @@ export default function WealthProjectorClient({
                 />
               </FieldList>
               <FieldNote className="mt-3">
-                {horizonMode === "age" && projectionYears > serviceYears
+                {currentAge < 17 || serviceYears < 0 ? "Enter your age and service plans to see scenario dates." : horizonMode === "age" && projectionYears > serviceYears
                   ? `Separating in ${sepYear} at age ${
                       currentAge + serviceYears
                     }, then compounding ${projectionYears - serviceYears} more year${
@@ -1780,7 +1767,7 @@ export default function WealthProjectorClient({
               )}
               {drawsERate && (
                 <FieldNote className="mt-1.5">
-                  {`Over 4 years of prior enlisted service qualifies you for ${payRowNow} rates, so base pay is looked up in the ${payRowNow} row. The rank you wear is still ${grade}.`}
+                  {`You selected the ${payRowNow} pay row. Confirm O-E eligibility against your personnel record; it is not inferred from total service.`}
                 </FieldNote>
               )}
               <FieldList>
@@ -1808,7 +1795,7 @@ export default function WealthProjectorClient({
                   onChange={(v) => {
                     const t = v as Track;
                     setTrack(t);
-                    setGrade(t === "officer" ? "O-1" : "E-4");
+                    setGrade("");
                     setCommYearsInput(null);
                     setTigOverrides({});
                   }}
@@ -1824,7 +1811,8 @@ export default function WealthProjectorClient({
                   onChange={(v) => setGrade(v)}
                   ariaLabel="Current pay grade"
                 >
-                  {(track === "officer" ? OFFICER_GRADES : ENLISTED_GRADES).map((g) => (
+                  <option value="">Select confirmed grade</option>
+                      {(track === "officer" ? OFFICER_GRADES : ENLISTED_GRADES).map((g) => (
                     <option key={g} value={g}>
                       {g}
                     </option>
@@ -1847,66 +1835,15 @@ export default function WealthProjectorClient({
                   }
                 />
 
-                {isOfficer && (
-                  <FieldRow
-                    label="Years since commissioning"
-                    tip={COMMISSIONED_TIP}
-                    control={
-                      <UnitInput
-                        value={commissionedYears}
-                        onChange={(v) => setCommYearsInput(Math.max(0, Math.min(40, num(v))))}
-                        suffix="commissioned"
-                        width="w-12"
-                        min={0}
-                        max={40}
-                        step={0.5}
-                        ariaLabel="Years of commissioned service"
-                        title="Counted from your date of rank as an officer. Promotions run on this clock; base pay runs on total years of service."
-                      />
-                    }
-                  />
-                )}
+                <FieldNote>Published {payYear} pay tables are held constant. Future annual pay raises and promotions are not assumed.</FieldNote>
 
-                {isOfficer && priorServiceYears > 0 && (
-                  <FieldNote>
-                    {`Counting ${yearsLabel(priorServiceYears)} of service before you commissioned: ` +
-                      `those years raise your base pay column, but not your promotion clock. ` +
-                      `Officer promotions are timed from your commissioning date only.`}
-                  </FieldNote>
-                )}
-
-                <FieldRow
-                  label="Annual pay raise"
-                  control={
-                    <UnitInput
-                      value={payRaisePct}
-                      onChange={(v) => setPayRaisePct(Math.max(0, Math.min(8, num(v))))}
-                      suffix="%/yr"
-                      width="w-12"
-                      min={0}
-                      max={8}
-                      step={0.1}
-                      ariaLabel="Assumed annual military pay raise percent"
-                      title="Congress adjusts the pay tables most years. This escalates the whole table annually on top of promotion and YOS raises (recent raises have ranged roughly 2-5%)."
-                    />
-                  }
-                />
-
-                {basePayNow === null && (
+                {grade !== "" && basePayNow === null && (
                   <FieldNote tone="warn">
                     DFAS publishes no {grade} rate at {yosNow} YOS — adjust YOS or grade.
                   </FieldNote>
                 )}
 
-                <label className="flex items-center gap-2 pt-0.5 text-sm text-gray-600">
-                  <input
-                    type="checkbox"
-                    checked={modelPromotions}
-                    onChange={(e) => setModelPromotions(e.target.checked)}
-                  />
-                  Model typical promotions ({BRANCH_OPTIONS.find((b) => b.value === branch)?.label}{" "}
-                  schedule)
-                </label>
+                <FieldNote>Use the grade confirmed by your personnel record. Promotion eligibility is not an approved promotion date.</FieldNote>
 
                 {modelPromotions && promotionsPreview.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
@@ -3043,7 +2980,7 @@ export default function WealthProjectorClient({
           </section>
 
           {/* ------------------------------ Results ------------------------------ */}
-          <section className="space-y-6 lg:self-start">
+          <section hidden={!projectionInputsReady} className="space-y-6 lg:self-start">
             <div className="rounded-3xl border bg-white p-6 shadow-sm md:p-8">
               <div className="flex flex-wrap items-baseline justify-between gap-3">
                 <div>
@@ -3217,7 +3154,7 @@ export default function WealthProjectorClient({
                           {pcsTrade && (
                             <>
                               {" — arriving as "}
-                              <Explain title="Your projected grade at the PCS date, from the promotion schedule — BAH is looked up at this grade, not today's.">
+                              <Explain title="BAH uses your entered grade. No future promotion is assumed.">
                                 {String(pcsTrade.gradeAtPcs)}
                               </Explain>
                             </>
@@ -3618,17 +3555,7 @@ export default function WealthProjectorClient({
                         )} of agency money across your service window — pay you only receive by contributing.`}
                   </li>
                 )}
-                {pensionEstimate && (
-                  <li>
-                    {`At ${pensionEstimate.serviceYearsTotal} total years you'd be pension-eligible: roughly ${fmtUSD0(
-                      pensionEstimate.monthlyPension
-                    )}/mo as a ${brs ? "BRS" : "High-3"} pension (estimate — ${
-                      pensionEstimate.multiplierPct
-                    }%/yr × ${pensionEstimate.serviceYearsTotal} years × your final ${fmtUSD0(
-                      pensionEstimate.high3MonthlyBase
-                    )}/mo base pay as the High-3 proxy). That's on top of everything above and isn't counted in these totals.`}
-                  </li>
-                )}
+                <li>Retired-pay estimates require confirmed retirement eligibility, system, and a complete High-3 pay record. No pension entitlement is inferred from this savings scenario.</li>
                 <li>
                   {`Of the projected ${fmtUSD0(projection.final.total)}, market growth does ${
                     projection.final.total > 0
@@ -3676,9 +3603,9 @@ export default function WealthProjectorClient({
                 Assumptions, data sources &amp; how it computes ▾
               </summary>
               <p className="mt-2">
-                {`How it computes: your branch's typical promotion schedule sets your rank over time (see the Pay & Rank tab); rank + years of service look up base pay in the ${
+                {`How it computes: your entered grade is held constant; grade + creditable service look up base pay in the ${
                   basepay.year ?? 2026
-                } DFAS tables, escalated by your assumed annual raise; the TSP percentage and BRS match are taken from that pay each month; each account compounds monthly at your assumed return. Contributions stop (or switch to your after-service amounts) at separation.`}
+                } DFAS tables, with no assumed future pay raises; the TSP percentage and BRS match are taken from that pay each month; each account compounds monthly at your assumed return. Contributions stop (or switch to your after-service amounts) at separation.`}
               </p>
               <p className="mt-2">
                 TSP fund return presets are compound annual returns (long-run figures
@@ -3727,7 +3654,7 @@ export default function WealthProjectorClient({
                 Not modeled: taxes on the investment account, growth in the contribution limits
                 (the 2026 TSP, IRA, and 401(k) limits are held flat in every future year, and
                 age-50+ catch-up room is never added), BAH/BAS (allowances aren&apos;t TSP-matched),
-                the High-3/BRS pension, or early promotions. Promotion timing comes from the same per-branch schedules as the{" "}
+                the High-3/BRS pension, or future promotions. Calendar service milestones are available in the{" "}
                 <Link href="/toolkits/promotion-timeline" className="underline underline-offset-2">
                   Career Timeline
                 </Link>

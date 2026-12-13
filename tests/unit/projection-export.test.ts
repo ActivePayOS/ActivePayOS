@@ -14,6 +14,7 @@ import { analyzeTradeSpace } from "@/lib/projection/trade-space";
 const P: ProjectionExport = {
   generatedOn: "2026-07-25",
   scenario: {
+      retirementInputsConfirmed: true,
     branchLabel: "Marine Corps",
     track: "enlisted",
     grade: "E-5",
@@ -103,6 +104,7 @@ const RICH: ProjectionExport = (() => {
   return {
     generatedOn: "2026-08-17",
     scenario: {
+      retirementInputsConfirmed: true,
       branchLabel: "Army",
       track: "enlisted",
       grade: "E-6",
@@ -206,7 +208,8 @@ describe("generateProjectionCsv", () => {
   it("neutralizes formula-like labels (injection guard)", () => {
     const evil = {
       ...P,
-      scenario: { ...P.scenario, branchLabel: "=cmd()" },
+      scenario: {
+      retirementInputsConfirmed: true, ...P.scenario, branchLabel: "=cmd()" },
     };
     expect(generateProjectionCsv(evil)).toContain("Branch,'=cmd()");
   });

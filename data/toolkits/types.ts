@@ -1,14 +1,21 @@
-type ToolkitAction = {
+export type ToolkitAction = {
   label: string;
   href: string;
   note?: string;
+};
+
+export type ToolkitTask = {
+  id: string;
+  text: string;
+  detail: string;
+  links?: ToolkitAction[];
 };
 
 export type ToolkitSection =
   | {
       type: "checklist";
       title: string;
-      items: string[];
+      items: ToolkitTask[];
       id?: string; // optional stable id; if omitted we'll derive from title
     }
   | {
